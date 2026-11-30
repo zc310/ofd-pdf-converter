@@ -102,8 +102,8 @@ Windows 发行包使用固定的
 [go-legacy-win7 v1.27.4-1](https://github.com/thongtech/go-legacy-win7/releases/tag/v1.27.4-1)
 编译，以引入面向 Windows 7/8/8.1 及早期 Windows 10 的运行时兼容补丁。
 Linux、macOS 和 Linux 测试使用官方 Go。Windows 发行包继续保留旧系统兼容构建：
-用户已反馈使用该工具链打包的 amd64 版本在 Windows 8 可运行。
-MyGo 官方运行要求仍为 Windows 10/11；Windows 7/8.1 及旧系统下的全部功能尚待验证。
+用户已反馈使用该工具链打包的 amd64 版本在 Windows 7、Windows 8、Windows 8.1 可运行。
+MyGo 官方运行要求仍为 Windows 10/11；旧系统下的全部功能尚待验证。
 本地可在 Linux amd64 主机上安装到独立目录并构建 Windows 包（安装脚本需 Python 3.12+）：
 
 ```sh
@@ -125,7 +125,7 @@ python3 scripts/release.py --os windows --arch amd64 --version v0.1.0 \
 | 平台 | 运行条件 |
 |------|----------|
 | Linux | 需要 glibc、GTK 3 和 OpenGL；文件选择需要 `zenity`，打开目录需要 `xdg-open`。 |
-| Windows | MyGo 原生 UI 使用 Direct3D 11；amd64 发行包保留旧系统兼容，用户已实测 Windows 8 可运行。Windows 7/8.1 及旧系统下的全部功能尚待验证；ARM64 面向 Windows 10/11 on ARM。 |
+| Windows | MyGo 原生 UI 使用 Direct3D 11；amd64 发行包保留旧系统兼容，用户反馈 Windows 7、Windows 8、Windows 8.1 可运行。旧系统下的全部功能尚待验证；ARM64 面向 Windows 10/11 on ARM。 |
 | macOS | 本项目安装包仍设定 macOS 13+；DMG 内提供 `.app`，使用 ad-hoc 签名，未进行 Developer ID 签名或 Apple 公证，真实桌面启动仍需验证。 |
 
 Debian/Ubuntu 安装包会声明 GTK 3、OpenGL 和 zenity 等运行库依赖，推荐安装中文字体
