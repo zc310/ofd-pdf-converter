@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="tile" x1="64" y1="40" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#183d50"/>
+      <stop offset="1" stop-color="#0b2434"/>
+    </linearGradient>
+    <linearGradient id="paper" x1="230" y1="180" x2="390" y2="400" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#fff"/>
+      <stop offset="1" stop-color="#e4f3f4"/>
+    </linearGradient>
+  </defs>
+  <rect x="16" y="16" width="480" height="480" rx="112" fill="url(#tile)"/>
+  <rect x="17" y="17" width="478" height="478" rx="111" fill="none" stroke="#fff" stroke-opacity=".1" stroke-width="2"/>
+  <path d="M130 100h124l52 52v166a22 22 0 0 1-22 22H130a22 22 0 0 1-22-22V122a22 22 0 0 1 22-22Z" fill="#45c7c0"/>
+  <path d="M254 100v36a16 16 0 0 0 16 16h36" fill="#a2ebe5"/>
+  <path d="M222 172h124l58 58v164a22 22 0 0 1-22 22H222a22 22 0 0 1-22-22V194a22 22 0 0 1 22-22Z" fill="#041723" opacity=".18" transform="translate(0 8)"/>
+  <path d="M222 172h124l58 58v164a22 22 0 0 1-22 22H222a22 22 0 0 1-22-22V194a22 22 0 0 1 22-22Z" fill="url(#paper)"/>
+  <path d="M346 172v40a18 18 0 0 0 18 18h40" fill="#b4d8df"/>
+  <path d="M238 272h114M238 302h66" stroke="#97bac3" stroke-width="12" stroke-linecap="round"/>
+  <path d="M112 222h136m-27-27 27 27-27 27" fill="none" stroke="#0b3445" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M112 222h136m-27-27 27 27-27 27" fill="none" stroke="#f8ffff" stroke-width="13" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M310 358H150m27-27-27 27 27 27" fill="none" stroke="#0b3445" stroke-width="24" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M310 358H150m27-27-27 27 27 27" fill="none" stroke="#ffbf69" stroke-width="15" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

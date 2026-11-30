@@ -18,8 +18,9 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = "ofd-pdf-converter"
 TARGETS = {(system, arch) for system in ("linux", "windows", "darwin") for arch in ("amd64", "arm64")}
 # 同包提供这些依赖的原始源码；其余依赖也记录精确版本和公开源码下载地址。
-SOURCE_MODULES = {"github.com/haiodo/gowt", "github.com/benoitkugler/textprocessing", "github.com/srwiley/scanx"}
+SOURCE_MODULES = {"github.com/benoitkugler/textprocessing", "github.com/srwiley/scanx"}
 NOTICE_PREFIXES = ("license", "copying", "notice", "copyright", "patents", "third-party")
+WINDOWS_RESOURCE_TOOL = "github.com/akavel/rsrc@v0.10.2"
 
 
 def json_values(text):
@@ -53,6 +54,20 @@ def build_environment(system, arch, go_binary):
 
 def module_escape(value):
     return "".join("!" + char.lower() if char.isupper() else char for char in value)
+
+
+def generate_windows_resource(build_root, arch, env):
+    """在构建临时目录生成资源；生成器在宿主平台运行，输出目标架构的 COFF 文件。"""
+    host = json.loads(go("env", "-json", "GOHOSTOS", "GOHOSTARCH", env=env))
+    tool_env = {**env, "GOOS": host["GOHOSTOS"], "GOARCH": host["GOHOSTARCH"]}
+    resource = build_root / f"resource_windows_{arch}.syso"
+    subprocess.run([
+        env["OFD_GO_BINARY"], "run", WINDOWS_RESOURCE_TOOL,
+        "-arch", arch, "-ico", str(ROOT / "assets/icon.ico"),
+        "-manifest", str(ROOT / "packaging/windows/app.manifest"), "-o", str(resource),
+    ], cwd=build_root, env=tool_env, check=True)
+    return resource
+
 
 def verify_legacy_pe(executable):
     """检查兼容工具链的 PE 系统版本标记，防止意外切回上游编译器。"""
@@ -112,7 +127,7 @@ def archive_package(stage, destination, windows):
             archive.add(stage, arcname=stage.name)
 
 
-def package(system, arch, version, output, go_binary="go"):
+def package(system, arch, version, output, go_binary="go", with_installers=False):
     if (system, arch) not in TARGETS:
         raise ValueError("不支持的目标平台")
     # tag 只作为元数据和文件名使用，不拼接进 shell 命令。
@@ -127,10 +142,24 @@ def package(system, arch, version, output, go_binary="go"):
         stage.mkdir()
         executable = stage / (APP + (".exe" if system == "windows" else ""))
         flags = "-s -w" + (" -H=windowsgui" if system == "windows" else "")
-        subprocess.run([env["OFD_GO_BINARY"], "build", "-trimpath", "-ldflags", flags, "-o", str(executable), "."],
-                       cwd=ROOT, env=env, check=True)
+        build_root = ROOT
+        options = []
+        if system == "windows":
+            # 在构建副本加入应用图标和 manifest，普通 go run 不受影响。
+            build_root = Path(work) / "build"
+            build_root.mkdir()
+            for filename in ("main.go", "go.mod", "go.sum"):
+                shutil.copyfile(ROOT / filename, build_root / filename)
+            for directory in ("internal", "assets"):
+                shutil.copytree(ROOT / directory, build_root / directory)
+            generate_windows_resource(build_root, arch, env)
+        subprocess.run([env["OFD_GO_BINARY"], "build", "-trimpath", *options, "-ldflags", flags, "-o", str(executable), "."],
+                       cwd=build_root, env=env, check=True)
         for filename in ("README.md", "LICENSE", "NOTICE", "go.mod", "go.sum"):
             shutil.copyfile(ROOT / filename, stage / filename)
+        (stage / "assets").mkdir()
+        for filename in ("icon.svg", "icon.png", "icon.ico", "icon.icns"):
+            shutil.copyfile(ROOT / "assets" / filename, stage / "assets" / filename)
         packages = list(json_values(go("list", "-deps", "-json", ".", env=env)))
         modules = {}
         for pkg in packages:
@@ -151,7 +180,7 @@ def package(system, arch, version, output, go_binary="go"):
             "库可通过 Go workspace 或 replace 替换；自定义重链接请直接运行 go build，",
             "发行打包脚本为保证来源可追溯，会拒绝 replace。",
             "",
-            "SOURCES/ 随包附带 gowt、textprocessing 和 scanx 的精确版本原始源码 ZIP。",
+            "SOURCES/ 随包附带 textprocessing 和 scanx 的精确版本原始源码 ZIP。",
             "scanx 此版本仅在 scan.go 文件头声明 FreeType License OR GPL-2.0-or-later；",
             "归档缺少该头引用的 LICENSE。包内保留原声明和原始源码，",
             "其引用的 FreeType 许可全文另从本程序使用的 golang/freetype 模块附入。",
@@ -181,6 +210,7 @@ def package(system, arch, version, output, go_binary="go"):
         toolchain = {
             "go_version": go("version", env=env).strip(),
             "selection": "explicit compiler; GOTOOLCHAIN=local",
+            "cgo_enabled": False,
         }
         metadata = goroot / "OFD-TOOLCHAIN.json"
         if metadata.is_file():
@@ -206,6 +236,9 @@ def package(system, arch, version, output, go_binary="go"):
         build_info = (f"release: {version}\ntarget: {system}/{arch}\n"
                       + json.dumps(toolchain, ensure_ascii=False, indent=2) + "\n"
                       + go("version", "-m", str(executable), env=env))
+        revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True)
+        if revision.returncode == 0:
+            build_info += "source_commit: " + revision.stdout.strip() + "\n"
         (stage / "BUILD-INFO.txt").write_text(build_info, encoding="utf-8")
         suffix = ".zip" if system == "windows" else ".tar.gz"
         artifact = output / (name + suffix)
@@ -213,6 +246,9 @@ def package(system, arch, version, output, go_binary="go"):
         with artifact.open("rb") as content:
             digest = hashlib.file_digest(content, "sha256").hexdigest()
         print(f"{digest}  {artifact.name}")
+        if with_installers:
+            import installers
+            installers.build(artifact, system, arch, version, output)
         return artifact
 
 
@@ -223,8 +259,9 @@ def main():
     parser.add_argument("--version", required=True)
     parser.add_argument("--output", type=Path, default=ROOT / "dist")
     parser.add_argument("--go", default="go", help="使用的 Go 可执行文件，禁止自动切换工具链")
+    parser.add_argument("--installers", action="store_true", help="同时生成平台安装包；需要对应打包工具")
     args = parser.parse_args()
-    package(args.os, args.arch, args.version, args.output, args.go)
+    package(args.os, args.arch, args.version, args.output, args.go, args.installers)
 
 
 if __name__ == "__main__":

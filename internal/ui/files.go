@@ -9,15 +9,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/haiodo/gowt"
+	mui "github.com/egoist/mygo/ui"
 	"github.com/zc310/ofd-pdf-converter/internal/convert"
 	"github.com/zc310/ofd-pdf-converter/internal/scan"
 )
 
 func (c *window) chooseDirectory() {
-	if dir, ok := c.w.DirDialog("添加目录（开始后递归转换）", ""); ok {
-		c.addFiles([]string{dir})
-	}
+	c.folderDialog("添加目录（开始后递归转换）", func(path string) { c.addFiles([]string{path}) })
 }
 
 func (c *window) addFiles(paths []string) {
@@ -29,19 +27,18 @@ func (c *window) addFiles(paths []string) {
 	c.started, c.activity = time.Now(), "正在检查所选来源，不展开目录…"
 	var sources []scan.Source
 	var issues []scan.Issue
-	c.job = c.app.Job("添加来源", func(ctx context.Context, _ *gowt.JobProgress) error {
+	c.runTask(func(ctx context.Context) error {
 		var err error
 		sources, issues, err = scan.Resolve(ctx, paths)
 		return err
-	})
-	c.job.Then(func(err error) {
-		c.job, c.scanning = nil, false
+	}, nil, func(err error) {
+		c.scanning = false
 		if c.closing {
-			c.w.Close()
+			c.close()
 			return
 		}
 		if err != nil {
-			c.status.SetText("添加已停止：" + err.Error())
+			c.status = "添加已停止：" + err.Error()
 			c.refreshSelection()
 			return
 		}
@@ -72,9 +69,9 @@ func (c *window) addFiles(paths []string) {
 		}
 		c.rebuildRows()
 		if len(c.items) > 0 {
-			c.table.Select(len(c.items) - 1)
+			c.selectOnly(len(c.items) - 1)
 		}
-		c.status.SetText(fmt.Sprintf("已登记 %d 个来源；目录将在开始后边检索边转换。", len(c.items)))
+		c.status = fmt.Sprintf("已登记 %d 个来源；目录将在开始后边检索边转换。", len(c.items))
 		c.refreshSelection()
 		if len(issues) > 0 && !errors.Is(err, context.Canceled) {
 			var lines []string
@@ -92,16 +89,27 @@ func (c *window) addFiles(paths []string) {
 }
 
 func (c *window) rebuildRows() {
-	c.table.Batch(func() {
-		c.table.Clear()
-		for i, it := range c.items {
-			direction := "目录 · 流式"
-			if !it.source.Directory {
-				from, to, _ := convert.Direction(it.request.Input)
-				direction = strings.ToUpper(from) + " → " + strings.ToUpper(to)
-			}
-			c.table.Row(filepath.Base(it.request.Input), direction, string(it.state), "")
-			c.updateRow(i)
+	c.selected, c.focused = make(map[int]bool), -1
+	c.list = mui.ListState{}
+}
+
+func (c *window) rowText(index, column int) string {
+	it := c.items[index]
+	switch column {
+	case 0:
+		return filepath.Base(it.request.Input)
+	case 1:
+		if it.source.Directory {
+			return "目录 · 流式"
 		}
-	})
+		from, to, _ := convert.Direction(it.request.Input)
+		return strings.ToUpper(from) + " → " + strings.ToUpper(to)
+	case 2:
+		return string(it.state)
+	default:
+		if it.source.Directory {
+			return fmt.Sprintf("成功 %d · 有提示 %d · 失败 %d", it.summary.Succeeded, it.summary.Warned, it.summary.Failed)
+		}
+		return it.result.Output
+	}
 }

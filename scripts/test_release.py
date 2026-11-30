@@ -33,6 +33,25 @@ class ReleaseTests(unittest.TestCase):
             self.assertEqual(env["GOARCH"], "arm64")
             self.assertEqual(env["GOWORK"], "off")
 
+    def test_windows_resource_generator_runs_on_host_for_cross_build(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            env = {"OFD_GO_BINARY": "/compiler/go", "GOOS": "windows", "GOARCH": "arm64",
+                   "CGO_ENABLED": "0", "GOTOOLCHAIN": "local"}
+            with patch("release.go", return_value='{"GOHOSTOS":"linux","GOHOSTARCH":"amd64"}'):
+                with patch("release.subprocess.run") as run:
+                    resource = release.generate_windows_resource(root, "arm64", env)
+            args = run.call_args.args[0]
+            options = run.call_args.kwargs
+            self.assertEqual(args[:3], ["/compiler/go", "run", release.WINDOWS_RESOURCE_TOOL])
+            self.assertEqual(args[args.index("-arch") + 1], "arm64")
+            self.assertEqual(Path(args[args.index("-o") + 1]), resource)
+            self.assertEqual(resource.parent, root)
+            self.assertEqual(options["env"]["GOOS"], "linux")
+            self.assertEqual(options["env"]["GOARCH"], "amd64")
+            self.assertEqual((env["GOOS"], env["GOARCH"]), ("windows", "arm64"))
+            self.assertTrue(options["check"])
+
     def test_legacy_pe_version_is_checked(self):
         with tempfile.TemporaryDirectory() as work:
             binary = Path(work) / "app.exe"

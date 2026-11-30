@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=OFD / PDF Converter
+Name[zh_CN]=OFD / PDF 转换器
+Comment=Convert OFD and PDF documents locally
+Comment[zh_CN]=本地 OFD 与 PDF 双向转换
+Exec=ofd-pdf-converter %F
+Icon=ofd-pdf-converter
+Terminal=false
+Categories=Office;
+MimeType=application/pdf;application/ofd;
+StartupNotify=false
+StartupWMClass=OFD / PDF 转换器

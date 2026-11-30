@@ -1,19 +1,24 @@
 # OFD / PDF 转换器 [![Go Reference](https://pkg.go.dev/badge/github.com/zc310/ofd-pdf-converter.svg)](https://pkg.go.dev/github.com/zc310/ofd-pdf-converter)
 
-使用 Go 和 [gowt](https://github.com/haiodo/gowt) 构建的中文原生桌面小工具，
+<img src="assets/icon.svg" alt="双文档和双向箭头组成的应用图标" width="96">
+
+使用 Go 和 [MyGo v0.10.0](https://github.com/egoist/mygo/tree/v0.10.0) 原生 UI 构建的中文桌面小工具，
 通过 [zc310/ofd](https://github.com/zc310/ofd) 的公开接口实现 OFD 与 PDF 双向转换。
 文件在本机处理，无需上传，也无需安装 Office、Chrome 或 WebView。
 
 ## 使用
 
-1. 点击“添加文件”选择 OFD、PDF，或点击“添加目录”登记一个目录；
-   也可将文件和目录一起拖入列表。
+主窗口默认大小为 900 × 640，可按需要拖动边框调整。
+
+1. 点击“添加文件”通过系统文件对话框多选 OFD、PDF，
+   或点击“添加目录”登记一个目录；也可将文件和目录一起拖入窗口。
 2. 目录在列表中只占一行，不提前展开文件。重复来源会忽略，添加上级目录会替换已登记的下级来源。
 3. 输出目录留空时，每份结果放在对应输入目录下的 `转换结果` 子目录；
    也可以选择或输入统一输出目录。
 4. 点击“开始转换”。目录边递归检索边转换，匹配扩展名大小写混合的 OFD/PDF；
    一个文件失败后继续处理其余文件。
 5. 选中任务查看完整输入/输出路径、错误和诊断；成功后可打开输出目录。
+   点击行选择单项，勾选行首复选框可选择多项，再点击“移除选中”。
 
 添加目录只检查所选路径，开始时才读取目录内容，因此开始前新增的文件也会被发现。
 检索和转换都在后台串行进行，界面显示当前文件、成功、完成但有提示及失败的累计数量，
@@ -57,7 +62,7 @@
   添加前先移除覆盖它的目录来源。不提供 PDF 密码破解或权限绕过。
 - **OFD → PDF 有损压缩图片**：默认关闭，启用后可能降低画质，且不保证文件一定更小。
 
-运行时使用动画进度条，完成后显示汇总；不代表当前文件的页面进度。
+运行时显示忙碌动画，完成后显示汇总；不代表当前文件的页面进度。
 每个目录最多保留 100 条错误和诊断详情，超出时保留总数，不累积完整逐文件结果列表。
 
 ## 转换范围
@@ -70,28 +75,35 @@
 
 ## 运行与构建
 
-工具链要求见 [go.mod](go.mod)（Go 1.27.2 或更新版本）。固定使用发布依赖，
-不需要相邻的 OFD 源码仓库，也不需要 C 编译器：
+工具链要求见 [go.mod](go.mod)（Go 1.27.3 或更新版本）。固定使用发布依赖，
+不需要相邻的 OFD 或 MyGo 源码仓库。界面使用 MyGo 的原生 Go 控件，不创建 WebView。
+构建无需 CGO 或 C 编译器。Debian/Ubuntu 运行前安装：
+
+```sh
+sudo apt install libgtk-3-0 libgl1 fonts-noto-cjk zenity
+```
+
+安装依赖后运行：
 
 ```sh
 go run .
 ```
 
 可在启动时传入文件或目录路径，如 `go run . example.ofd example.pdf documents/`。
-编译示例（以下交叉编译命令使用 POSIX shell）：
+本机构建示例（可通过 `GOOS`、`GOARCH` 交叉编译）：
 
 ```sh
 mkdir -p /tmp/ofd/ofd-pdf-converter
 CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" \
   -o /tmp/ofd/ofd-pdf-converter/converter .
-CGO_ENABLED=0 GOOS=darwin GOARCH=arm64 go build -trimpath -ldflags="-s -w" \
-  -o /tmp/ofd/ofd-pdf-converter/converter-macos .
 ```
 
 Windows 发行包使用固定的
 [go-legacy-win7 v1.27.4-1](https://github.com/thongtech/go-legacy-win7/releases/tag/v1.27.4-1)
 编译，以引入面向 Windows 7/8/8.1 及早期 Windows 10 的运行时兼容补丁。
-Linux、macOS 和 Linux 测试仍使用官方 Go；模块的最低工具链要求不变。
+Linux、macOS 和 Linux 测试使用官方 Go。Windows 发行包继续保留旧系统兼容构建：
+用户已反馈使用该工具链打包的 amd64 版本在 Windows 8 可运行。
+MyGo 官方运行要求仍为 Windows 10/11；Windows 7/8.1 及旧系统下的全部功能尚待验证。
 本地可在 Linux amd64 主机上安装到独立目录并构建 Windows 包（安装脚本需 Python 3.12+）：
 
 ```sh
@@ -102,34 +114,39 @@ python3 scripts/release.py --os windows --arch amd64 --version v0.1.0 \
   --output /tmp/ofd/ofd-pdf-converter/release
 ```
 
-将 `--arch amd64` 改为 `--arch arm64` 可构建 Windows ARM64 包。
+将 `--arch amd64` 改为 `--arch arm64` 可构建 Windows ARM64 包，无需 MinGW。
 安装脚本按发布页的固定 SHA-256 验证归档，不替换系统 Go；打包脚本使用明确选择的
 `go` 路径并设置 `GOTOOLCHAIN=local`，防止自动切换回官方编译器。
 包内 `TOOLCHAIN.json` 和 `BUILD-INFO.txt` 记录工具链来源、版本及归档校验值，
-`SOURCES.md` 提供对应源码和补丁地址。
+并记录 CGO 已关闭；`SOURCES.md` 提供对应源码和补丁地址。
 
 运行环境：
 
 | 平台 | 运行条件 |
 |------|----------|
-| Linux | glibc、GTK 3 及 X11/Wayland 桌面；打开目录需要 `xdg-open`。Alpine/musl 不支持。 |
-| Windows | 使用 go-legacy-win7 兼容工具链编译；gowt 自身仍声明 Windows 10+，完整程序在 Windows 7/8/8.1 的 GUI、字体、文件对话框等尚未验证，不能据此承诺支持。ARM64 仍面向 Windows on ARM，不适用于 Windows 7。 |
-| macOS | gowt 要求 macOS 13 或更新版本；本项目仍需在真实 macOS 桌面验证，尚未制作 `.app` 或签名公证。 |
+| Linux | 需要 glibc、GTK 3 和 OpenGL；文件选择需要 `zenity`，打开目录需要 `xdg-open`。 |
+| Windows | MyGo 原生 UI 使用 Direct3D 11；amd64 发行包保留旧系统兼容，用户已实测 Windows 8 可运行。Windows 7/8.1 及旧系统下的全部功能尚待验证；ARM64 面向 Windows 10/11 on ARM。 |
+| macOS | 本项目安装包仍设定 macOS 13+；DMG 内提供 `.app`，使用 ad-hoc 签名，未进行 Developer ID 签名或 Apple 公证，真实桌面启动仍需验证。 |
 
-Debian/Ubuntu 可安装 `libgtk-3-0`（部分版本为 `libgtk-3-0t64`），
-精简环境另需 `librsvg2-common` 和中文字体（例如 `fonts-noto-cjk`）。
+Debian/Ubuntu 安装包会声明 GTK 3、OpenGL 和 zenity 等运行库依赖，推荐安装中文字体
+（例如 `fonts-noto-cjk`）。
+文件与目录选择统一使用 [ncruces/zenity](https://github.com/ncruces/zenity)：
+Windows 使用系统对话框，macOS 使用系统自带的 `osascript`，Linux 需要 `zenity` 命令。
+对话框在后台等待，并随程序关闭传递取消信号；Windows/macOS 关联主窗口，
+Linux 不将 MyGo 的 GTK 指针误作 zenity 的 X11 窗口 ID。
 交叉编译成功不代表已验证对应平台的界面、拖放和文件管理器行为。
 
 ## CI 与自动发布
 
 [GitHub Actions](https://github.com/zc310/ofd-pdf-converter/actions) 在分支推送、Pull Request
 及 tag 推送时运行 Go 测试、竞态检查、`go vet` 和 Linux Xvfb 界面测试；
-全部通过后构建 Linux、Windows、macOS 的 amd64、arm64 共 6 个发行包。
+全部通过后构建 Linux、Windows、macOS 的 amd64、arm64 共 6 种目标，
+每次发布包含 6 个便携压缩包、4 个 Linux 安装包、2 个 Windows 安装程序和 2 个 macOS DMG。
 分支和 PR 的构建包保存在 Actions artifacts 中，默认保留 7 天。
 Windows 两种架构均使用上述固定兼容工具链；其他平台使用 `setup-go` 安装的官方 Go。
 
 推送新 tag 会在全部平台打包成功后自动创建
-[GitHub Release](https://github.com/zc310/ofd-pdf-converter/releases)，上传 6 个压缩包和
+[GitHub Release](https://github.com/zc310/ofd-pdf-converter/releases)，上传全部 14 个文件和
 `SHA256SUMS.txt`，例如：
 
 ```sh
@@ -143,23 +160,62 @@ git push origin v0.1.0
 
 | 平台 | 架构 | 发行包 |
 |------|------|--------|
-| Linux | amd64、arm64 | `.tar.gz`，需 GTK 3 和 glibc |
-| Windows | amd64、arm64 | `.zip`，内含不弹控制台的 `.exe` |
-| macOS（文件名为 darwin） | amd64、arm64 | `.tar.gz`，内含命令行可启动的 GUI 可执行文件 |
+| Linux | amd64、arm64 | `.deb`、`.rpm` 和便携 `.tar.gz` |
+| Windows | amd64、arm64 | `-setup.exe` 安装程序和便携 `.zip` |
+| macOS（文件名为 darwin） | amd64、arm64 | 含 `.app` 的 `.dmg` 和便携 `.tar.gz` |
+
+安装方式：
+
+- Debian/Ubuntu：`sudo apt install ./ofd-pdf-converter_<版本>_linux_amd64.deb`；
+  Fedora 等 RPM 系统：`sudo dnf install ./ofd-pdf-converter_<版本>_linux_amd64.rpm`。
+  ARM64 使用对应 arm64 包。包管理器安装 GTK 3、OpenGL 等依赖；开始菜单提供带图标的应用入口，
+  程序位于 `/opt/ofd-pdf-converter`，`/usr/bin/ofd-pdf-converter` 为启动链接。
+- Windows：运行对应架构的 `-setup.exe`，安装到当前用户目录，创建开始菜单和桌面快捷方式，
+  并提供卸载入口；无需管理员权限。不会改写默认 PDF/OFD 打开方式。
+  卸载只清理安装包内的文件，用户在安装目录额外保存的文件不会递归删除。
+- macOS：打开 DMG，将 `OFD PDF Converter.app` 拖到 `Applications`。
+  包内含应用图标、权限设置和所需的依赖许可文档；安装包仅做 ad-hoc 签名，未公证，
+  系统可能提示无法验证开发者。只能在确认来源后按系统提示打开，不修改系统安全设置。
+  卸载可将应用移到废纸篓。
+
+Linux 安装包使用 `dpkg-deb` 和 `rpmbuild` 构建，Windows 安装程序使用 NSIS，
+macOS DMG 在 GitHub 的 macOS runner 上使用 `codesign` 和 `hdiutil` 构建，
+并验证 App 签名、plist、DMG 及挂载内容。DMG 只有全部构建成功后才一同发布。
+上述校验不替代在每个目标系统上的实际安装和运行测试。
 
 压缩包包含程序、README、LICENSE、NOTICE、构建及工具链信息、依赖版本及许可文本；
-`SOURCES.md` 提供依赖源码地址，`SOURCES/` 附带 gowt、textprocessing 和 scanx 的原始模块源码。
+`SOURCES.md` 提供依赖源码地址，`SOURCES/` 附带 textprocessing 和 scanx 的原始模块源码。
 scanx 当前版本缺少文件头引用的 LICENSE，包内保留原声明并附上所引用的 FreeType 许可全文，
 来源在 `SOURCES.md` 中说明。
-Windows 程序未做代码签名，macOS 暂未制作 `.app`、Developer ID 签名或公证。
-CI 在 Linux 上交叉编译全部目标，不代表已验证各系统和架构的桌面运行。
+Windows 程序和安装程序未做代码签名，macOS 尚未进行 Developer ID 签名或公证。
+CI 在对应架构的 Linux runner 上构建 Linux，在 Linux 上使用兼容 Go 工具链
+构建 Windows，在 macOS 上构建两个 macOS 架构，再制作 DMG；均关闭 CGO。
+图标为本项目原创，源文件见 [assets/icon.svg](assets/icon.svg)，应用、安装包和桌面入口共用。
 
 本地打包使用相同脚本（Python 3.11 或更新版本），例如：
 
 ```sh
 python3 scripts/release.py --os linux --arch arm64 --version v0.1.0 \
+  --output /tmp/ofd/ofd-pdf-converter/release --installers
+```
+
+`--installers` 需要对应打包工具：Linux 为 `dpkg-deb`、`rpmbuild`、`rpm`；
+Windows 为 `makensis`；macOS 为本机的 `codesign`、`hdiutil`、`plutil`。
+安装包脚本使用 Python 3.12 或更新版本。
+也可以对已有发行压缩包运行以下命令，仅生成安装包：
+
+```sh
+python3 scripts/installers.py --os linux --arch amd64 --version v0.0.2 \
+  --archive /tmp/ofd/ofd-pdf-converter/release/ofd-pdf-converter_v0.0.2_linux_amd64.tar.gz \
   --output /tmp/ofd/ofd-pdf-converter/release
 ```
+
+Windows 发行时使用临时源码副本，通过固定版本的 `github.com/akavel/rsrc@v0.10.2`
+将应用图标与 manifest 合并为目标架构的 `.syso` 资源，再编译进 EXE。
+资源在每次打包时生成，无需提交到仓库；首次运行需要下载资源生成工具。
+原目录及普通 `go run .` 不受影响。发行程序关闭 CGO，由 Go 内部链接器生成产物，
+并检查兼容版 Go 生成的 PE 6.1 版本标记。
+修改图标后可按 [图标说明](assets/README.md) 重新生成资源，CI 无需额外安装图像工具。
 
 ## 验证
 
@@ -172,28 +228,24 @@ go vet ./...
 git diff --check
 ```
 
-界面测试通过 gowt 的 QA 驱动执行真实窗口操作，默认跳过。
-Linux 无桌面时可使用 GTK 3 和 Xvfb：
+`internal/ui` 中的 MyGo Tester 验证按钮状态、双向转换、相对输出路径、批量移除、
+密码关联、取消/关闭清理、文件选择及关于窗口；这些测试默认运行并支持竞态检查。
+另有使用真实 OpenGL 驱动的窗口启动测试，默认跳过。Linux 无桌面时可使用 Mesa 和 Xvfb：
 
 ```sh
 mkdir -p /tmp/ofd/ofd-pdf-converter/preview /tmp/ofd/ofd-pdf-converter/tmp
-go build -tags gowtqa -o /tmp/ofd/ofd-pdf-converter/converter-qa .
+go build -o /tmp/ofd/ofd-pdf-converter/converter .
 TMPDIR=/tmp/ofd/ofd-pdf-converter/tmp \
-  OFD_GUI_TEST=1 OFD_GUI_APP=/tmp/ofd/ofd-pdf-converter/converter-qa \
-  GOWT_QA_ARTIFACTS=/tmp/ofd/ofd-pdf-converter/preview \
+  OFD_GUI_TEST=1 OFD_GUI_APP=/tmp/ofd/ofd-pdf-converter/converter \
+  LIBGL_ALWAYS_SOFTWARE=1 \
   xvfb-run -a go test -run TestGUI -count=1 -v .
 ```
 
-QA 构建仅用于测试；正常构建不包含 QA 服务。自动界面测试不能替代真实桌面的拖放、
-多屏 DPI、系统关闭和文件管理器验证。
-
-Linux 还可在上述测试命令中增加 `GDK_BACKEND=x11 OFD_NATIVE_X11_TEST=1`，
-通过原生鼠标事件验证“关于”按钮及窗口失焦后的可见性。该测试另需 Python 3、
-`libX11` 和 `libXtst`，仅应在独立的 Xvfb 测试显示中启用，以免移动实际桌面的鼠标。
+自动界面测试不能替代各目标系统上的中文输入、拖放、多屏 DPI、系统关闭及文件管理器验证。
 
 ## 许可
 
-本项目采用 [Apache-2.0](LICENSE)。主要直接依赖为 gowt（EPL-2.0）
-和 zc310/ofd（Apache-2.0），归属说明见 [NOTICE](NOTICE)。
+本项目采用 [Apache-2.0](LICENSE)。主要直接依赖为 MyGo（MIT）、
+ncruces/zenity（MIT）和 zc310/ofd（Apache-2.0），归属说明见 [NOTICE](NOTICE)。
 发行脚本按目标平台收集实际引用模块及其许可证、NOTICE、内置资源归属和源码获取信息；
 依赖变更后应重新核对归属与发行包内容。
