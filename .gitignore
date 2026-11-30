@@ -26,6 +26,10 @@ profile.cov
 go.work
 go.work.sum
 
+# Release packages and Python tooling cache
+/dist/
+__pycache__/
+
 # env file
 .env
 
