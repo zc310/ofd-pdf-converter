@@ -1,8 +1,10 @@
 """发行打包的归属收集和压缩包内容检查，不构建或下载依赖。"""
 
 from pathlib import Path
+import json
 import os
 import struct
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -116,6 +118,65 @@ class ReleaseTests(unittest.TestCase):
                     with tarfile.open(archive) as content:
                         self.assertIn("converter-test/LICENSES/LICENSE", content.getnames())
                         self.assertEqual(content.getmember("converter-test/converter").mode & 0o111, 0o111)
+
+    def test_runtime_packages_exclude_sources_and_module_files(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            project = root / "project"
+            project.mkdir()
+            for name in ("main.go", "go.mod", "go.sum", "README.md", "LICENSE", "NOTICE"):
+                (project / name).write_text(name, encoding="utf-8")
+            (project / "internal").mkdir()
+            (project / "assets").mkdir()
+            for name in ("icon.svg", "icon.png", "icon.ico", "icon.icns"):
+                (project / "assets" / name).write_bytes(b"icon")
+            module = root / "module"
+            module.mkdir()
+            (module / "LICENSE").write_text("library license", encoding="utf-8")
+            # 模拟此前会附带源码的依赖，测试不需要网络或编译器。
+            dependency = ('{"Module":{"Path":"github.com/benoitkugler/textprocessing",'
+                          '"Version":"v0.0.6","Dir":' + json.dumps(str(module)) + '}}')
+            goroot = root / "go"
+            goroot.mkdir()
+            (goroot / "LICENSE").write_text("Go license", encoding="utf-8")
+            def fake_go(*args, env):
+                if args[:2] == ("list", "-deps"):
+                    return dependency
+                if args == ("env", "GOROOT"):
+                    return str(goroot)
+                if args == ("version",):
+                    return "go version test"
+                if args[:2] == ("version", "-m"):
+                    return "binary metadata"
+                self.fail(f"非预期 Go 命令：{args}")
+            def fake_run(args, **kwargs):
+                if args[0] == "git":
+                    return subprocess.CompletedProcess(args, 0, stdout="revision\n")
+                Path(args[args.index("-o") + 1]).write_bytes(b"executable")
+                return subprocess.CompletedProcess(args, 0)
+            with patch("release.ROOT", project), patch("release.go", side_effect=fake_go), \
+                 patch("release.subprocess.run", side_effect=fake_run), \
+                 patch("release.build_environment", return_value={"OFD_GO_BINARY": "go"}), \
+                 patch("release.generate_windows_resource"):
+                for system, suffix in (("windows", ".zip"), ("linux", ".tar.gz")):
+                    output = root / system
+                    archive = release.package(system, "amd64", "test", output)
+                    self.assertEqual(list(output.iterdir()), [archive])
+                    if suffix == ".zip":
+                        with zipfile.ZipFile(archive) as content:
+                            names = content.namelist()
+                    else:
+                        with tarfile.open(archive) as content:
+                            names = content.getnames()
+                    prefix = archive.name.removesuffix(suffix) + "/"
+                    self.assertIn(prefix + ("ofd-pdf-converter.exe" if system == "windows"
+                                            else "ofd-pdf-converter"), names)
+                    self.assertIn(prefix + "SOURCES.md", names)
+                    self.assertIn(prefix + "LICENSES/Go/LICENSE", names)
+                    self.assertNotIn(prefix + "go.mod", names)
+                    self.assertNotIn(prefix + "go.sum", names)
+                    self.assertFalse(any(n.startswith(prefix + "SOURCES/") for n in names))
+                    self.assertFalse(any(n.endswith((".go", ".py")) for n in names))
 
 
 if __name__ == "__main__":

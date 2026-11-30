@@ -17,8 +17,6 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 APP = "ofd-pdf-converter"
 TARGETS = {(system, arch) for system in ("linux", "windows", "darwin") for arch in ("amd64", "arm64")}
-# 同包提供这些依赖的原始源码；其余依赖也记录精确版本和公开源码下载地址。
-SOURCE_MODULES = {"github.com/benoitkugler/textprocessing", "github.com/srwiley/scanx"}
 NOTICE_PREFIXES = ("license", "copying", "notice", "copyright", "patents", "third-party")
 WINDOWS_RESOURCE_TOOL = "github.com/akavel/rsrc@v0.10.2"
 
@@ -155,7 +153,7 @@ def package(system, arch, version, output, go_binary="go", with_installers=False
             generate_windows_resource(build_root, arch, env)
         subprocess.run([env["OFD_GO_BINARY"], "build", "-trimpath", *options, "-ldflags", flags, "-o", str(executable), "."],
                        cwd=build_root, env=env, check=True)
-        for filename in ("README.md", "LICENSE", "NOTICE", "go.mod", "go.sum"):
+        for filename in ("README.md", "LICENSE", "NOTICE"):
             shutil.copyfile(ROOT / filename, stage / filename)
         (stage / "assets").mkdir()
         for filename in ("icon.svg", "icon.png", "icon.ico", "icon.icns"):
@@ -176,13 +174,13 @@ def package(system, arch, version, output, go_binary="go", with_installers=False
             "",
             "项目源码：https://github.com/zc310/ofd-pdf-converter",
             "本次 tag 的精确提交见 BUILD-INFO.txt；GitHub Release 同时提供项目源码下载。",
-            "使用该源码、包内 go.mod/go.sum 与 scripts/release.py 可重新构建和链接修改后的依赖。",
+            "使用项目源码中的 go.mod/go.sum 与 scripts/release.py 可重新构建和链接修改后的依赖。",
             "库可通过 Go workspace 或 replace 替换；自定义重链接请直接运行 go build，",
             "发行打包脚本为保证来源可追溯，会拒绝 replace。",
             "",
-            "SOURCES/ 随包附带 textprocessing 和 scanx 的精确版本原始源码 ZIP。",
+            "依赖原始源码可通过下列精确版本链接获取，程序包不附带源码或 Go 模块文件。",
             "scanx 此版本仅在 scan.go 文件头声明 FreeType License OR GPL-2.0-or-later；",
-            "归档缺少该头引用的 LICENSE。包内保留原声明和原始源码，",
+            "归档缺少该头引用的 LICENSE。程序包保留原许可声明，",
             "其引用的 FreeType 许可全文另从本程序使用的 golang/freetype 模块附入。",
             "每项依赖的公开源码下载地址及对应许可文本如下：",
             "",
@@ -201,11 +199,6 @@ def package(system, arch, version, output, go_binary="go", with_installers=False
             source_url = f"https://proxy.golang.org/{module_escape(path)}/@v/{module_escape(version_id)}.zip"
             manifest.append({"module": path, "version": version_id, "source": source_url, "notices": files})
             source_lines.append(f"- `{key}`：[源码]({source_url})；许可文本：`LICENSES/{key}/`。")
-            if path in SOURCE_MODULES:
-                download = json.loads(go("mod", "download", "-json", f"{path}@{version_id}", env=env))
-                target = stage / "SOURCES" / f"{path.rsplit('/', 1)[-1]}-{version_id}.zip"
-                target.parent.mkdir(exist_ok=True)
-                shutil.copyfile(download["Zip"], target)
         goroot = Path(go("env", "GOROOT", env=env).strip())
         toolchain = {
             "go_version": go("version", env=env).strip(),

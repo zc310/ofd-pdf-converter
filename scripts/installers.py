@@ -208,7 +208,7 @@ def build_dmg(payload, output, version, arch, work):
     (image / "安装说明.txt").write_text(
         "将 OFD PDF Converter.app 拖入 Applications 后启动。\n"
         "本包只有本地 ad-hoc 签名，未进行 Developer ID 签名或 Apple 公证。\n"
-        "源码与第三方许可位于应用 Contents/Resources/Distribution。\n", encoding="utf-8")
+        "第三方许可与源码获取链接位于应用 Contents/Resources/Distribution。\n", encoding="utf-8")
     subprocess.run(["hdiutil", "create", "-volname", "OFD PDF Converter",
                     "-srcfolder", str(image), "-ov", "-format", "UDZO", str(output)], check=True)
     subprocess.run(["hdiutil", "verify", str(output)], check=True)

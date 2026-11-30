@@ -138,11 +138,12 @@ Linux 不将 MyGo 的 GTK 指针误作 zenity 的 X11 窗口 ID。
 
 ## CI 与自动发布
 
-[GitHub Actions](https://github.com/zc310/ofd-pdf-converter/actions) 在分支推送、Pull Request
-及 tag 推送时运行 Go 测试、竞态检查、`go vet` 和 Linux Xvfb 界面测试；
+[GitHub Actions](https://github.com/zc310/ofd-pdf-converter/actions) 仅在推送新 tag 时
+运行 Go 测试、竞态检查、`go vet` 和 Linux Xvfb 界面测试；
 全部通过后构建 Linux、Windows、macOS 的 amd64、arm64 共 6 种目标，
 每次发布包含 6 个便携压缩包、4 个 Linux 安装包、2 个 Windows 安装程序和 2 个 macOS DMG。
-分支和 PR 的构建包保存在 Actions artifacts 中，默认保留 7 天。
+普通分支提交及 Pull Request 不触发工作流。tag 构建的中间产物保存在
+Actions artifacts 中，默认保留 7 天，最终安装包发布到 GitHub Release。
 Windows 两种架构均使用上述固定兼容工具链；其他平台使用 `setup-go` 安装的官方 Go。
 
 推送新 tag 会在全部平台打包成功后自动创建
@@ -156,7 +157,7 @@ git push origin v0.1.0
 
 任意 tag 均触发发布；含 `-` 的 tag（例如 `v0.2.0-beta.1`）标记为预发布。
 流程使用仓库自带的 `GITHUB_TOKEN`，无需额外配置发布密钥。
-同名 Release 已存在时会停止，避免覆盖已发布的文件；手动运行 workflow 只构建，不发布。
+同名 Release 已存在时会停止，避免覆盖已发布的文件。
 
 | 平台 | 架构 | 发行包 |
 |------|------|--------|
@@ -183,10 +184,12 @@ macOS DMG 在 GitHub 的 macOS runner 上使用 `codesign` 和 `hdiutil` 构建�
 并验证 App 签名、plist、DMG 及挂载内容。DMG 只有全部构建成功后才一同发布。
 上述校验不替代在每个目标系统上的实际安装和运行测试。
 
-压缩包包含程序、README、LICENSE、NOTICE、构建及工具链信息、依赖版本及许可文本；
-`SOURCES.md` 提供依赖源码地址，`SOURCES/` 附带 textprocessing 和 scanx 的原始模块源码。
-scanx 当前版本缺少文件头引用的 LICENSE，包内保留原声明并附上所引用的 FreeType 许可全文，
-来源在 `SOURCES.md` 中说明。
+便携包及安装包包含程序、图标、README、LICENSE、NOTICE、构建及工具链信息、
+依赖版本及许可文本，不包含依赖源码或 `go.mod`、`go.sum`。
+`SOURCES.md` 提供精确依赖源码地址，不另行生成源码附件；
+重新构建时使用项目仓库中的 `go.mod`、`go.sum` 和构建脚本。
+scanx 当前版本缺少文件头引用的 LICENSE，程序包保留原声明并附上所引用的 FreeType
+许可全文，来源在 `SOURCES.md` 中说明。
 Windows 程序和安装程序未做代码签名，macOS 尚未进行 Developer ID 签名或公证。
 CI 在对应架构的 Linux runner 上构建 Linux，在 Linux 上使用兼容 Go 工具链
 构建 Windows，在 macOS 上构建两个 macOS 架构，再制作 DMG；均关闭 CGO。
