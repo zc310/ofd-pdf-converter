@@ -27,7 +27,14 @@ jobs:
       - name: Install desktop test dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-3-0 libgl1 fonts-noto-cjk zenity xvfb xauth
+          sudo apt-get install -y --no-install-recommends libgtk-3-0 libgl1 fonts-noto-cjk zenity xvfb xauth rpm
+      - name: Install pinned nFPM for packaging tests
+        env:
+          GOBIN: ${{ runner.temp }}/nfpm/bin
+          GOWORK: "off"
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
       - name: Verify dependencies and source
         env:
           GOWORK: "off"
@@ -104,12 +111,25 @@ jobs:
           python3 -B scripts/release.py \
             --os "$TARGET_OS" --arch "$TARGET_ARCH" \
             --version "$BUILD_VERSION" --output dist --go "$BUILD_GO"
-      - name: Install Linux and Windows packaging tools
-        if: matrix.os != 'darwin'
+      - name: Install pinned nFPM
+        if: matrix.os == 'linux'
+        env:
+          GOBIN: ${{ runner.temp }}/nfpm/bin
+          GOWORK: "off"
+        run: |
+          go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+          echo "$GOBIN" >> "$GITHUB_PATH"
+      - name: Install Linux package inspection tools
+        if: matrix.os == 'linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends rpm nsis desktop-file-utils
+          sudo apt-get install -y --no-install-recommends rpm desktop-file-utils
           desktop-file-validate packaging/linux/ofd-pdf-converter.desktop
+      - name: Install Windows packaging tools
+        if: matrix.os == 'windows'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nsis
       - name: Build installers
         if: matrix.os != 'darwin'
         env:
@@ -118,6 +138,11 @@ jobs:
           BUILD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('ci-{0}', github.sha) }}
         run: |
           python3 -B scripts/installer_ci.py --os "$TARGET_OS" --arch "$TARGET_ARCH" --version "$BUILD_VERSION"
+      - name: Inspect Linux installers
+        if: matrix.os == 'linux'
+        run: |
+          dpkg-deb --info dist/*.deb
+          rpm -qip dist/*.rpm
       - uses: actions/upload-artifact@v7
         with:
           name: package-${{ matrix.os }}-${{ matrix.arch }}

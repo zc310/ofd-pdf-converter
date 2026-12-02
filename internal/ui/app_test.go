@@ -257,12 +257,33 @@ func TestCancelDirectoryAndCloseWaitForCleanup(t *testing.T) {
 }
 
 func TestAboutWindowAndEscape(t *testing.T) {
+	originalVersion := Version
+	Version = "v1.2.3-rc.1"
+	t.Cleanup(func() { Version = originalVersion })
 	closed := false
 	tt := mui.NewTester(func(ctx *mui.Context) {
 		aboutView(ctx, func() { closed = true })
-	}, 560, 480)
+	}, aboutWidth, aboutHeight)
 	if !tt.HasText(projectURL) || !strings.Contains(strings.Join(tt.Texts(), "\n"), "MyGo") {
 		t.Fatal("关于窗口缺少项目链接或框架信息")
+	}
+	if !tt.HasText("版本：v1.2.3-rc.1") {
+		t.Fatal("关于窗口未显示发行版本")
+	}
+	if bounds, ok := tt.Find("关闭"); !ok || bounds.X < aboutWidth-160 || bounds.Y < aboutHeight-80 ||
+		bounds.X+bounds.W > aboutWidth-24 || bounds.Y+bounds.H > aboutHeight-24 {
+		t.Fatalf("关闭按钮未放在窗口右下角或超出内边距：%+v", bounds)
+	}
+	for _, link := range []struct{ label, url string }{
+		{projectURL, projectURL}, {"zc310/ofd", engineURL}, {"MyGo", mygoURL},
+	} {
+		if err := tt.Click(link.label); err != nil {
+			t.Fatalf("点击项目链接 %s：%v", link.label, err)
+		}
+		opened := tt.OpenedURLs()
+		if len(opened) == 0 || opened[len(opened)-1] != link.url {
+			t.Fatalf("项目链接 %s 打开地址错误：%v", link.label, opened)
+		}
 	}
 	tt.Key(0, mui.KeyEscape)
 	if !closed {

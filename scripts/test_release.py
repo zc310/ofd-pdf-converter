@@ -152,6 +152,8 @@ class ReleaseTests(unittest.TestCase):
             def fake_run(args, **kwargs):
                 if args[0] == "git":
                     return subprocess.CompletedProcess(args, 0, stdout="revision\n")
+                self.assertIn("-X github.com/zc310/ofd-pdf-converter/internal/ui.Version=test",
+                              args[args.index("-ldflags") + 1])
                 Path(args[args.index("-o") + 1]).write_bytes(b"executable")
                 return subprocess.CompletedProcess(args, 0)
             with patch("release.ROOT", project), patch("release.go", side_effect=fake_go), \

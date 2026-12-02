@@ -128,7 +128,7 @@ def archive_package(stage, destination, windows):
 def package(system, arch, version, output, go_binary="go", with_installers=False):
     if (system, arch) not in TARGETS:
         raise ValueError("不支持的目标平台")
-    # tag 只作为元数据和文件名使用，不拼接进 shell 命令。
+    # tag 规范化后用于文件名和内置版本，不拼接进 shell 命令。
     label = re.sub(r"[^A-Za-z0-9._-]", "-", version).strip(".-")
     if not label:
         raise ValueError("版本名不能为空")
@@ -140,6 +140,7 @@ def package(system, arch, version, output, go_binary="go", with_installers=False
         stage.mkdir()
         executable = stage / (APP + (".exe" if system == "windows" else ""))
         flags = "-s -w" + (" -H=windowsgui" if system == "windows" else "")
+        flags += f" -X github.com/zc310/ofd-pdf-converter/internal/ui.Version={label}"
         build_root = ROOT
         options = []
         if system == "windows":

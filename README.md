@@ -40,8 +40,10 @@
 
 主要操作按钮提供图标和中文标签，图标跟随系统明暗主题。
 右上角“关于”使用带标题栏的独立窗口，切换焦点后仍保持显示，可按 Esc 或点击“关闭”退出。
-其中可查看项目介绍、技术来源和开源许可证，并点击项目地址在默认浏览器中打开：
+其中可查看程序版本、项目介绍、技术来源和开源许可证，右下角提供“关闭”按钮；
+发行版显示打包时的版本标签，直接运行源码时显示 `dev`。点击项目地址可在默认浏览器中打开：
 [github.com/zc310/ofd-pdf-converter](https://github.com/zc310/ofd-pdf-converter)。
+转换引擎 `zc310/ofd` 和界面框架 `MyGo` 的名称也可点击，分别打开对应项目主页。
 
 已有文件不会覆盖，重名自动使用 `文件名 (1).pdf` 等名称。转换先写临时文件，
 成功并关闭后保存。支持硬链接的文件系统会一次性发布完整结果；
@@ -179,7 +181,9 @@ git push origin v0.1.0
   系统可能提示无法验证开发者。只能在确认来源后按系统提示打开，不修改系统安全设置。
   卸载可将应用移到废纸篓。
 
-Linux 安装包使用 `dpkg-deb` 和 `rpmbuild` 构建，Windows 安装程序使用 NSIS，
+Linux 安装包使用固定版本的 [nFPM v2.49.0](https://github.com/goreleaser/nfpm/releases/tag/v2.49.0)
+构建，配置见 [packaging/linux/nfpm.yaml](packaging/linux/nfpm.yaml)；
+CI 使用 `dpkg-deb` 和 `rpm` 检查产物。Windows 安装程序使用 NSIS，
 macOS DMG 在 GitHub 的 macOS runner 上使用 `codesign` 和 `hdiutil` 构建，
 并验证 App 签名、plist、DMG 及挂载内容。DMG 只有全部构建成功后才一同发布。
 上述校验不替代在每个目标系统上的实际安装和运行测试。
@@ -202,9 +206,21 @@ python3 scripts/release.py --os linux --arch arm64 --version v0.1.0 \
   --output /tmp/ofd/ofd-pdf-converter/release --installers
 ```
 
-`--installers` 需要对应打包工具：Linux 为 `dpkg-deb`、`rpmbuild`、`rpm`；
+`--installers` 需要对应打包工具：Linux 为 `nfpm`；
 Windows 为 `makensis`；macOS 为本机的 `codesign`、`hdiutil`、`plutil`。
 安装包脚本使用 Python 3.12 或更新版本。
+Linux 的 DEB/RPM 生成无需 `dpkg-deb` 或 `rpmbuild`，两种架构共用同一配置，
+保留原有安装路径、依赖、桌面入口及安装/卸载后的缓存刷新。
+版本仍沿用原规则：例如 `v0.2.0-beta.1` 对应 DEB `0.2.0~beta.1`、
+RPM `0.2.0-0.beta.1`，排在正式版之前。
+可通过以下命令安装与 CI 相同的 nFPM（需要 Go 1.27.4+，默认允许 Go 自动下载工具链）；
+nFPM 仅为构建工具，不加入应用依赖：
+
+```sh
+go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
+export PATH="$(go env GOPATH)/bin:$PATH"
+```
+
 也可以对已有发行压缩包运行以下命令，仅生成安装包：
 
 ```sh
@@ -229,6 +245,13 @@ go test ./...
 go test -race ./...
 go vet ./...
 git diff --check
+```
+
+打包脚本测试使用临时目录，不安装到系统；Linux 包检查需要 `nfpm`、`dpkg-deb` 和 `rpm`，
+缺少工具时跳过相应检查，CI 会安装工具并运行：
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
 `internal/ui` 中的 MyGo Tester 验证按钮状态、双向转换、相对输出路径、批量移除、

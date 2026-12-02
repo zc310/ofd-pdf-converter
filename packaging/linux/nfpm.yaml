@@ -1,0 +1,80 @@
+# 使用 nFPM v2.49.0；由 scripts/installers.py 设置路径、架构和兼容已有发行包的版本。
+name: ofd-pdf-converter
+arch: ${OFD_NFPM_ARCH}
+platform: linux
+version: ${OFD_NFPM_VERSION}
+version_schema: none
+release: ${OFD_NFPM_RELEASE}
+maintainer: zc310 <93672020@qq.com>
+homepage: https://github.com/zc310/ofd-pdf-converter
+license: Apache-2.0 AND LicenseRef-bundled
+section: utils
+priority: optional
+description: |
+  Native OFD and PDF document converter
+  Convert OFD and PDF locally, with streaming directory processing.
+
+contents:
+  - src: ${OFD_NFPM_PAYLOAD}
+    dst: /opt/ofd-pdf-converter
+    type: tree
+    expand: true
+  - src: /opt/ofd-pdf-converter/ofd-pdf-converter
+    dst: /usr/bin/ofd-pdf-converter
+    type: symlink
+  - src: ${OFD_NFPM_ROOT}/packaging/linux/ofd-pdf-converter.desktop
+    dst: /usr/share/applications/ofd-pdf-converter.desktop
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${OFD_NFPM_ROOT}/packaging/linux/ofd.xml
+    dst: /usr/share/mime/packages/ofd-pdf-converter.xml
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${OFD_NFPM_ROOT}/assets/icon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/ofd-pdf-converter.svg
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${OFD_NFPM_ROOT}/assets/icon.png
+    dst: /usr/share/icons/hicolor/256x256/apps/ofd-pdf-converter.png
+    expand: true
+    file_info:
+      mode: 0644
+  - src: ${OFD_NFPM_ROOT}/LICENSE
+    dst: /usr/share/doc/ofd-pdf-converter/copyright
+    expand: true
+    file_info:
+      mode: 0644
+
+# nFPM 的 scripts 路径不展开环境变量，打包时通过固定工作目录解析。
+scripts:
+  postinstall: packaging/linux/refresh-caches.sh
+  postremove: packaging/linux/refresh-caches.sh
+
+overrides:
+  deb:
+    depends:
+      - libc6
+      - libgtk-3-0
+      - libgl1
+      - zenity
+      - xdg-utils
+      - shared-mime-info
+    recommends:
+      - fonts-noto-cjk
+  rpm:
+    depends:
+      - glibc
+      - gtk3
+      - libGL
+      - zenity
+      - xdg-utils
+      - shared-mime-info
+
+# 使用 gzip 保持现有发行版兼容性。
+deb:
+  compression: gzip
+rpm:
+  compression: gzip:9

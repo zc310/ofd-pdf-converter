@@ -15,17 +15,6 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 APP = "ofd-pdf-converter"
 BUNDLE = "OFD PDF Converter.app"
-URL = "https://github.com/zc310/ofd-pdf-converter"
-LINUX_REFRESH = """if command -v update-desktop-database >/dev/null 2>&1; then
-  update-desktop-database -q /usr/share/applications || :
-fi
-if command -v update-mime-database >/dev/null 2>&1; then
-  update-mime-database /usr/share/mime >/dev/null 2>&1 || :
-fi
-if command -v gtk-update-icon-cache >/dev/null 2>&1; then
-  gtk-update-icon-cache -q -t -f /usr/share/icons/hicolor || :
-fi
-"""
 
 
 def versions(tag):
@@ -63,84 +52,22 @@ def extract_payload(archive_path, destination, system, arch):
     return payload
 
 
-def linux_tree(payload, tree):
-    shutil.copytree(payload, tree / "opt" / APP)
-    (tree / "opt" / APP / APP).chmod(0o755)
-    binary = tree / "usr/bin" / APP
-    binary.parent.mkdir(parents=True)
-    binary.symlink_to(f"/opt/{APP}/{APP}")
-    for source, dest in (
-        (ROOT / "packaging/linux/ofd-pdf-converter.desktop", f"usr/share/applications/{APP}.desktop"),
-        (ROOT / "packaging/linux/ofd.xml", f"usr/share/mime/packages/{APP}.xml"),
-        (ROOT / "assets/icon.svg", f"usr/share/icons/hicolor/scalable/apps/{APP}.svg"),
-        (ROOT / "assets/icon.png", f"usr/share/icons/hicolor/256x256/apps/{APP}.png"),
-        (ROOT / "LICENSE", f"usr/share/doc/{APP}/copyright"),
-    ):
-        target = tree / dest
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, target)
-
-
-def build_deb(tree, output, version, arch):
-    deb_version, _, _ = versions(version)
-    control = tree / "DEBIAN/control"
-    control.parent.mkdir()
-    installed_size = sum(p.stat().st_size for p in tree.rglob("*") if p.is_file() and not p.is_symlink()) // 1024
-    control.write_text(
-        f"Package: {APP}\nVersion: {deb_version}\nArchitecture: {arch}\n"
-        f"Maintainer: zc310 <93672020@qq.com>\nSection: utils\nPriority: optional\n"
-        f"Installed-Size: {installed_size}\nHomepage: {URL}\n"
-        "Depends: libc6, libgtk-3-0, libgl1, zenity, xdg-utils, shared-mime-info\n"
-        "Recommends: fonts-noto-cjk\n"
-        "Description: Native OFD and PDF document converter\n"
-        " Convert OFD and PDF locally, with streaming directory processing.\n",
-        encoding="utf-8")
-    for name in ("postinst", "postrm"):
-        script = control.parent / name
-        script.write_text("#!/bin/sh\nset -e\n" + LINUX_REFRESH + "exit 0\n", encoding="utf-8")
-        script.chmod(0o755)
-    subprocess.run(["dpkg-deb", "--root-owner-group", "--build", str(tree), str(output)], check=True)
-    subprocess.run(["dpkg-deb", "--info", str(output)], check=True)
-
-
-def build_rpm(tree, work, output, version, arch):
-    _, rpm_version, rpm_release = versions(version)
-    top = work / "rpm"
-    for name in ("BUILD", "BUILDROOT", "RPMS", "SOURCES", "SPECS", "SRPMS"):
-        (top / name).mkdir(parents=True)
-    with tarfile.open(top / "SOURCES/payload.tar.gz", "w:gz") as archive:
-        for path in sorted(tree.iterdir()):
-            archive.add(path, arcname=path.name)
-    spec = top / "SPECS/app.spec"
-    spec.write_text(
-        f"Name: {APP}\nVersion: {rpm_version}\nRelease: {rpm_release}\n"
-        "Summary: Native OFD and PDF document converter\n"
-        f"URL: {URL}\nLicense: Apache-2.0 AND LicenseRef-bundled\n"
-        "Source0: payload.tar.gz\nAutoReqProv: no\n"
-        "Requires: glibc, gtk3, libGL, zenity, xdg-utils, shared-mime-info\n"
-        "%description\nLocal OFD/PDF conversion with streaming directory processing.\n"
-        "%prep\n%setup -q -c\n"
-        '%install\nmkdir -p "%{buildroot}"\ncp -a . "%{buildroot}/"\n'
-        "%files\n/opt/ofd-pdf-converter\n/usr/bin/ofd-pdf-converter\n"
-        "/usr/share/applications/ofd-pdf-converter.desktop\n"
-        "/usr/share/mime/packages/ofd-pdf-converter.xml\n"
-        "/usr/share/icons/hicolor/scalable/apps/ofd-pdf-converter.svg\n"
-        "/usr/share/icons/hicolor/256x256/apps/ofd-pdf-converter.png\n"
-        "/usr/share/doc/ofd-pdf-converter\n"
-        "%post\n" + LINUX_REFRESH +
-        "%postun\n" + LINUX_REFRESH,
-        encoding="utf-8")
-    target = {"amd64": "x86_64", "arm64": "aarch64"}[arch]
-    subprocess.run(["rpmbuild", "-bb", str(spec), "--target", target,
-                    "--define", f"_topdir {top}", "--define", "__os_install_post %{nil}",
-                    "--define", "__debug_install_post %{nil}", "--define", "debug_package %{nil}",
-                    "--define", f"_dbpath {top / 'db'}", "--define", f"_tmppath {work}",
-                    "--define", "_build_id_links none", "--define", "_binary_payload w9.gzdio"], check=True)
-    packages = list((top / "RPMS").rglob("*.rpm"))
-    if len(packages) != 1:
-        raise RuntimeError("RPM 构建未生成唯一的发行包")
-    shutil.copyfile(packages[0], output)
-    subprocess.run(["rpm", "--dbpath", str(top / "db"), "-qip", str(output)], check=True)
+def build_linux(payload, output, version, arch, fmt):
+    """用 nFPM 打包，沿用已有版本规则，保证与先前发行包的升级顺序一致。"""
+    deb_version, rpm_version, rpm_release = versions(version)
+    (payload / APP).chmod(0o755)
+    env = {
+        **os.environ,
+        "OFD_NFPM_ROOT": str(ROOT),
+        "OFD_NFPM_PAYLOAD": str(payload.resolve()),
+        "OFD_NFPM_ARCH": arch,
+        "OFD_NFPM_VERSION": deb_version if fmt == "deb" else rpm_version,
+        "OFD_NFPM_RELEASE": "" if fmt == "deb" else rpm_release,
+    }
+    subprocess.run([
+        "nfpm", "package", "--config", str(ROOT / "packaging/linux/nfpm.yaml"),
+        "--packager", fmt, "--target", str(output.resolve()),
+    ], cwd=ROOT, env=env, check=True)
 
 
 def nsis_escape(value):
@@ -239,19 +166,11 @@ def build(archive, system, arch, version, output, formats=None):
         extracted = work / "payload"
         extracted.mkdir()
         payload = extract_payload(archive, extracted, system, arch)
-        tree = work / "linux-root"
-        if system == "linux":
-            linux_tree(payload, tree)
         for fmt in formats:
             suffix = "-setup.exe" if fmt == "exe" else "." + fmt
             target = output / f"{APP}_{label}_{system}_{arch}{suffix}"
-            if fmt == "deb":
-                build_deb(tree, target, version, arch)
-            elif fmt == "rpm":
-                # DEBIAN 元数据只用于 DEB，不进入 RPM。
-                if (tree / "DEBIAN").exists():
-                    shutil.rmtree(tree / "DEBIAN")
-                build_rpm(tree, work, target, version, arch)
+            if system == "linux":
+                build_linux(payload, target, version, arch, fmt)
             elif fmt == "exe":
                 build_windows(payload, target, version, arch, work)
             else:
