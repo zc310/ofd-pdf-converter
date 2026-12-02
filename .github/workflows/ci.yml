@@ -22,7 +22,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version: stable
           check-latest: true
       - name: Install desktop test dependencies
         run: |
@@ -91,7 +91,7 @@ jobs:
       - uses: actions/setup-go@v7
         if: matrix.os != 'windows'
         with:
-          go-version-file: go.mod
+          go-version: stable
           check-latest: true
       - name: Install pinned Windows-compatible Go
         if: matrix.os == 'windows'

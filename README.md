@@ -133,6 +133,7 @@ PDF 导入遇到已报告的近似或缺失时，状态显示“完成但有提�
 ## 源码构建
 
 工具链与依赖版本以 [go.mod](go.mod) 为准，目前要求 Go 1.27.3+。
+CI 默认安装最新稳定版 Go；Windows 发行包使用下文的专用兼容工具链。
 使用固定发布依赖，无需相邻的 OFD 或 MyGo 源码仓库；构建无需 CGO 或 C 编译器。
 Linux 运行前需要安装[运行依赖](#linux)，并提供图形显示环境。
 
@@ -164,7 +165,7 @@ Windows 使用系统对话框，macOS 使用系统自带的 `osascript`，Linux 
 | Windows | NSIS（`makensis`） | 生成 `-setup.exe` |
 | macOS | `codesign`、`hdiutil`、`plutil` | 必须在 macOS 上生成、签名和验证 App/DMG |
 
-安装与 CI 相同的 nFPM（需要 Go 1.27.4+，默认允许自动下载工具链）：
+使用最新稳定版 Go 安装与 CI 相同的 nFPM（nFPM v2.49.0 至少需要 Go 1.27.4）：
 
 ```sh
 go install github.com/goreleaser/nfpm/v2/cmd/nfpm@v2.49.0
