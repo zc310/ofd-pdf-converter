@@ -3,7 +3,7 @@ module github.com/zc310/ofd-pdf-converter
 go 1.27.3
 
 require (
-	github.com/egoist/mygo v0.10.0
+	github.com/egoist/mygo v0.11.1
 	github.com/ncruces/zenity v0.10.15
 	github.com/zc310/ofd v0.2.3
 )
