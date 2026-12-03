@@ -242,7 +242,7 @@ def package(system, arch, version, output, go_binary="go", with_installers=False
         print(f"{digest}  {artifact.name}")
         if with_installers:
             import installers
-            installers.build(artifact, system, arch, version, output)
+            installers.build(artifact, system, arch, version, output, go_binary=go_binary)
         return artifact
 
 

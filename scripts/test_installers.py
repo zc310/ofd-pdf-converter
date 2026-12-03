@@ -1,6 +1,7 @@
 """校验安装布局、版本转换、卸载保护和 App 元数据；不安装到系统。"""
 
 from pathlib import Path
+import json
 import plistlib
 import shutil
 import struct
@@ -25,6 +26,47 @@ def payload(root, system="linux", arch="amd64"):
     (root / "LICENSES").mkdir()
     (root / "LICENSES/example").write_text("license", encoding="utf-8")
     return root
+
+
+def macos_tools(failure=None):
+    """模拟 MyGo 输出及 macOS 校验工具，不在单元测试中编译或挂载镜像。"""
+    app = None
+
+    def run(command, **kwargs):
+        nonlocal app
+        if command[1] == "run":
+            if failure == "build":
+                raise subprocess.CalledProcessError(1, command)
+            project = Path(command[-1])
+            config = json.loads((project / "mygo.json").read_text())
+            arch = command[command.index("-platform") + 1].split("/")[1]
+            built = Path(command[command.index("-o") + 1]) / f"darwin-{arch}"
+            app = built / installers.BUNDLE
+            contents = app / "Contents"
+            executable = contents / "MacOS" / config["name"]
+            executable.parent.mkdir(parents=True)
+            executable.write_bytes(b"MyGo executable")
+            executable.chmod(0o755)
+            shutil.copytree(project / "resources", contents / "Resources")
+            (contents / "Resources/AppIcon.icns").write_bytes(b"icns")
+            (contents / "Info.plist").write_bytes(plistlib.dumps({
+                **config["macos"]["infoPlist"], "CFBundleExecutable": config["name"],
+                "LSMinimumSystemVersion": config["macos"]["minimumSystemVersion"],
+            }))
+            signature = contents / "_CodeSignature"
+            signature.mkdir()
+            (signature / "CodeResources").write_bytes(b"MyGo signature")
+            (built / f'{installers.APP}-{config["version"]}-{arch}.dmg').write_bytes(b"MyGo DMG")
+        elif command[:2] == ["hdiutil", "attach"]:
+            mount = Path(command[command.index("-mountpoint") + 1])
+            shutil.copytree(app, mount / installers.BUNDLE)
+            (mount / "Applications").symlink_to("/Applications")
+        elif command[:2] == ["codesign", "--verify"]:
+            if failure == "mounted-signature" and Path(command[-1]).parent.name == "mounted":
+                raise subprocess.CalledProcessError(1, command)
+        return subprocess.CompletedProcess(command, 0)
+
+    return run
 
 
 class InstallerTests(unittest.TestCase):
@@ -158,21 +200,98 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(args[0], "makensis")
             self.assertEqual(installers.nsis_escape('$"'), '$$$\\"')
 
-    def test_macos_bundle_can_launch_and_contains_legal_files(self):
-        with tempfile.TemporaryDirectory() as work:
-            root = Path(work)
-            source = payload(root / "payload", "darwin", "arm64")
-            app = installers.mac_app(source, root / "image", "v1.2.3-rc.1", "arm64")
-            with (app / "Contents/Info.plist").open("rb") as data:
-                info = plistlib.load(data)
-            self.assertEqual(info["CFBundleExecutable"], installers.APP)
-            self.assertEqual(info["LSArchitecturePriority"], ["arm64"])
-            self.assertEqual(info["LSMinimumSystemVersion"], "13.0")
-            self.assertEqual(info["CFBundleShortVersionString"], "1.2.3")
-            self.assertTrue((app / "Contents/MacOS/ofd-pdf-converter").stat().st_mode & 0o111)
-            self.assertTrue((app / "Contents/Resources/AppIcon.icns").is_file())
-            self.assertTrue((app / "Contents/Resources/Distribution/LICENSES/example").is_file())
-            self.assertFalse((app / "Contents/Resources/Distribution/ofd-pdf-converter").exists())
+    def test_macos_mygo_build_keeps_versions_icons_legal_files_and_verifies_mounted_dmg(self):
+        for arch, native in installers.MACOS_ARCH.items():
+            with self.subTest(arch=arch), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                source = payload(root / "payload", "darwin", arch)
+                (source / "BUILD-INFO.txt").write_text(
+                    f"release: v1.2.3-rc.1\ntarget: darwin/{arch}\nsource_commit: revision\n",
+                    encoding="utf-8")
+                output = root / "converter.dmg"
+                with patch("installers.os.uname") as uname, \
+                     patch("installers.shutil.which", return_value="/compiler/go"), \
+                     patch("installers.subprocess.check_output", return_value="revision\n"), \
+                     patch("installers.subprocess.run", side_effect=macos_tools()) as run:
+                    uname.return_value.sysname = "Darwin"
+                    installers.build_dmg(source, output, "v1.2.3-rc.1", arch, root)
+                self.assertEqual(output.read_bytes(), b"MyGo DMG")
+                config = json.loads((root / "mygo/mygo.json").read_text())
+                self.assertEqual(config["main"], str(installers.ROOT))
+                self.assertEqual(config["version"], "1.2.3-rc.1")
+                self.assertEqual(config["identifier"], "com.github.zc310.ofd-pdf-converter")
+                self.assertEqual(config["macos"]["icon"], str(installers.ROOT / "assets/icon.icns"))
+                app = root / "mygo/built" / f"darwin-{arch}" / installers.BUNDLE
+                info = plistlib.loads((app / "Contents/Info.plist").read_bytes())
+                self.assertEqual(info["CFBundleExecutable"], "OFD PDF Converter")
+                self.assertEqual(info["LSArchitecturePriority"], [native])
+                self.assertEqual(info["LSMinimumSystemVersion"], "13.0")
+                self.assertEqual(info["CFBundleShortVersionString"], "1.2.3")
+                self.assertEqual(info["CFBundleVersion"], "1.2.3")
+                self.assertTrue((app / "Contents/MacOS/OFD PDF Converter").stat().st_mode & 0o111)
+                self.assertEqual((app / "Contents/_CodeSignature/CodeResources").read_bytes(),
+                                 b"MyGo signature")
+                distribution = app / "Contents/Resources/Distribution"
+                self.assertEqual((distribution / "LICENSES/example").read_text(), "license")
+                self.assertFalse((distribution / installers.APP).exists())
+                self.assertTrue((distribution / "安装说明.txt").is_file())
+                commands = [call.args[0] for call in run.call_args_list]
+                build_call = next(call for call in run.call_args_list if call.args[0][1] == "run")
+                command = build_call.args[0]
+                mygo_version = next(line.split()[1] for line in
+                                    (installers.ROOT / "go.mod").read_text().splitlines()
+                                    if line.strip().startswith("github.com/egoist/mygo "))
+                self.assertEqual(command[:8], [
+                    "/compiler/go", "run", f"github.com/egoist/mygo/cmd/mygo@{mygo_version}",
+                    "build", "-platform", f"darwin/{arch}", "-sign", "-",
+                ])
+                env = build_call.kwargs["env"]
+                self.assertEqual(env["GOWORK"], str(root / "mygo/go.work"))
+                self.assertEqual(env["GOTOOLCHAIN"], "local")
+                self.assertEqual(env["CGO_ENABLED"], "0")
+                self.assertEqual(env["MYGO_LDFLAGS"],
+                                 "-X github.com/zc310/ofd-pdf-converter/internal/ui.Version=v1.2.3-rc.1")
+                self.assertFalse(any(c[:2] == ["hdiutil", "create"] for c in commands))
+                checks = [c for c in commands if c[0] == "lipo"]
+                self.assertEqual(len(checks), 2)
+                self.assertTrue(all(c[2:] == ["-verify_arch", native] for c in checks))
+                self.assertTrue(all(Path(c[1]).is_file() for c in checks))
+                self.assertEqual(commands[-1][:2], ["hdiutil", "detach"])
+
+    def test_macos_mygo_failure_preserves_existing_dmg_and_detaches_failed_mount(self):
+        for failure in ("build", "mounted-signature"):
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                source = payload(root / "payload", "darwin", "arm64")
+                with (source / "BUILD-INFO.txt").open("a") as out:
+                    out.write("source_commit: revision\n")
+                output = root / "converter.dmg"
+                output.write_bytes(b"previous DMG")
+                with patch("installers.os.uname") as uname, \
+                     patch("installers.shutil.which", return_value="/compiler/go"), \
+                     patch("installers.subprocess.check_output", return_value="revision\n"), \
+                     patch("installers.subprocess.run", side_effect=macos_tools(failure)) as run:
+                    uname.return_value.sysname = "Darwin"
+                    with self.assertRaises(subprocess.CalledProcessError):
+                        installers.build_dmg(source, output, "v0.1.0", "arm64", root)
+                self.assertEqual(output.read_bytes(), b"previous DMG")
+                if failure == "mounted-signature":
+                    self.assertEqual(run.call_args.args[0][:2], ["hdiutil", "detach"])
+
+    def test_macos_mygo_rejects_archive_from_other_version_or_source_commit(self):
+        for version, revision in (("v9.0.0", "revision"), ("v0.1.0", "other")):
+            with self.subTest(version=version, revision=revision), tempfile.TemporaryDirectory() as work:
+                root = Path(work)
+                source = payload(root / "payload", "darwin", "arm64")
+                with (source / "BUILD-INFO.txt").open("a") as out:
+                    out.write("source_commit: revision\n")
+                with patch("installers.os.uname") as uname, \
+                     patch("installers.subprocess.check_output", return_value=revision + "\n"), \
+                     patch("installers.subprocess.run") as run:
+                    uname.return_value.sysname = "Darwin"
+                    with self.assertRaisesRegex(ValueError, "相同提交"):
+                        installers.build_dmg(source, root / "out.dmg", version, "arm64", root)
+                run.assert_not_called()
 
     def test_wrong_architecture_or_zip_escape_is_rejected(self):
         with tempfile.TemporaryDirectory() as work:

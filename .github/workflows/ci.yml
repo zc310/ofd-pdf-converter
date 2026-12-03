@@ -160,7 +160,7 @@ jobs:
     name: macOS DMG / ${{ matrix.arch }}
     needs: build
     runs-on: macos-15
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -169,11 +169,15 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          check-latest: true
       - uses: actions/download-artifact@v7
         with:
           name: package-darwin-${{ matrix.arch }}
           path: dist
-      - name: Build, sign and verify DMG
+      - name: Build, sign and verify DMG with MyGo
         env:
           TARGET_ARCH: ${{ matrix.arch }}
           BUILD_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || format('ci-{0}', github.sha) }}

@@ -167,7 +167,7 @@ Windows 使用系统对话框，macOS 使用系统自带的 `osascript`，Linux 
 |------|----------|------|
 | Linux | [nFPM v2.49.0](https://github.com/goreleaser/nfpm/releases/tag/v2.49.0) | 生成 DEB/RPM，配置见 [nfpm.yaml](packaging/linux/nfpm.yaml) |
 | Windows | NSIS（`makensis`） | 生成 `-setup.exe` |
-| macOS | `codesign`、`hdiutil`、`plutil` | 必须在 macOS 上生成、签名和验证 App/DMG |
+| macOS | Go、MyGo CLI、`codesign`、`hdiutil`、`plutil`、`lipo` | MyGo 构建、签名并制作 App/DMG，必须在 macOS 上运行 |
 
 使用最新稳定版 Go 安装与 CI 相同的 nFPM（nFPM v2.49.0 至少需要 Go 1.27.4）：
 
@@ -181,6 +181,10 @@ export PATH="$(go env GOPATH)/bin:$PATH"
 ```sh
 python3 scripts/release.py --os linux --arch arm64 --version v0.1.0 \
   --output /tmp/ofd/ofd-pdf-converter/release --installers
+
+# macOS：MyGo CLI 构建应用和 DMG；Intel 将 arm64 改为 amd64
+python3 scripts/release.py --os darwin --arch arm64 --version v0.1.0 \
+  --output /tmp/ofd/ofd-pdf-converter/release --installers
 ```
 
 也可以直接从已有的发行压缩包生成安装包：
@@ -190,6 +194,17 @@ python3 scripts/installers.py --os linux --arch amd64 --version v0.1.0 \
   --archive /tmp/ofd/ofd-pdf-converter/release/ofd-pdf-converter_v0.1.0_linux_amd64.tar.gz \
   --output /tmp/ofd/ofd-pdf-converter/release
 ```
+
+macOS 打包通过 `go run github.com/egoist/mygo/cmd/mygo@<版本> build`
+调用 MyGo CLI，版本自动读取 `go.mod`，无需另行安装。MyGo 负责应用图标、ad-hoc 签名、
+DMG 卷图标和 Applications 拖拽布局；下载文件名保持 `ofd-pdf-converter_<版本>_darwin_<架构>.dmg`。
+图标、版本、应用标识和 macOS 13 最低版本通过临时配置传入，源码目录不产生配置或构建文件。
+
+macOS 的 MyGo CLI 会从当前检出的源码重新编译。若从已有 `.tar.gz` 制作 DMG，
+须检出其 `BUILD-INFO.txt` 记录的相同提交，并传入相同发行版本；不匹配时停止打包。
+默认使用 PATH 中的 Go，也可用 `--go /path/to/go` 指定编译器。
+原始便携包的构建记录、README、许可和依赖源码链接保存在应用的
+`Contents/Resources/Distribution`，安装说明也位于该目录。
 
 nFPM 仅为构建工具，不加入应用依赖，生成 DEB/RPM 无需 `dpkg-deb` 或 `rpmbuild`；
 CI 使用 `dpkg-deb` 和 `rpm` 检查产物。预发布版本排序沿用原规则，例如 `v0.2.0-beta.1`
@@ -259,7 +274,8 @@ macOS 在 macOS runner 上构建并制作 DMG；均关闭 CGO。
 scanx 当前版本缺少文件头引用的 LICENSE，包内保留原声明并附上所引用的 FreeType
 许可全文，来源在 `SOURCES.md` 中说明。
 
-macOS 打包会验证 App 签名、plist、DMG 和挂载内容；
+macOS 的 App 和 DMG 改由 MyGo CLI 制作，随后校验 App 签名、plist、Mach-O 架构、
+DMG 和挂载内容，全部验证通过后才替换目标 DMG；
 包结构检查不替代目标系统上的实际安装、升级、卸载和运行验证。
 
 </details>

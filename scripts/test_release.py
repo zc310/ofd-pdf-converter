@@ -159,10 +159,15 @@ class ReleaseTests(unittest.TestCase):
             with patch("release.ROOT", project), patch("release.go", side_effect=fake_go), \
                  patch("release.subprocess.run", side_effect=fake_run), \
                  patch("release.build_environment", return_value={"OFD_GO_BINARY": "go"}), \
-                 patch("release.generate_windows_resource"):
+                 patch("release.generate_windows_resource"), \
+                 patch("installers.build") as build_installers:
                 for system, suffix in (("windows", ".zip"), ("linux", ".tar.gz")):
                     output = root / system
-                    archive = release.package(system, "amd64", "test", output)
+                    archive = release.package(system, "amd64", "test", output,
+                                              go_binary="/chosen/go", with_installers=True)
+                    build_installers.assert_called_with(
+                        archive, system, "amd64", "test", output, go_binary="/chosen/go",
+                    )
                     self.assertEqual(list(output.iterdir()), [archive])
                     if suffix == ".zip":
                         with zipfile.ZipFile(archive) as content:
