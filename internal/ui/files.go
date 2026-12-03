@@ -15,7 +15,7 @@ import (
 )
 
 func (c *window) chooseDirectory() {
-	c.folderDialog("添加目录（开始后递归转换）", func(path string) { c.addFiles([]string{path}) })
+	c.folderDialog(tr("folderTitle"), func(path string) { c.addFiles([]string{path}) })
 }
 
 func (c *window) addFiles(paths []string) {
@@ -24,7 +24,7 @@ func (c *window) addFiles(paths []string) {
 	}
 	paths = slices.Clone(paths)
 	c.scanning, c.canceling = true, false
-	c.started, c.activity = time.Now(), "正在检查所选来源，不展开目录…"
+	c.started, c.activity = time.Now(), tr("checking")
 	var sources []scan.Source
 	var issues []scan.Issue
 	c.runTask(func(ctx context.Context) error {
@@ -38,7 +38,7 @@ func (c *window) addFiles(paths []string) {
 			return
 		}
 		if err != nil {
-			c.status = "添加已停止：" + err.Error()
+			c.status = tr("addingStopped") + err.Error()
 			c.refreshSelection()
 			return
 		}
@@ -71,7 +71,7 @@ func (c *window) addFiles(paths []string) {
 		if len(c.items) > 0 {
 			c.selectOnly(len(c.items) - 1)
 		}
-		c.status = fmt.Sprintf("已登记 %d 个来源；目录将在开始后边检索边转换。", len(c.items))
+		c.status = fmt.Sprintf(tr("registered"), len(c.items))
 		c.refreshSelection()
 		if len(issues) > 0 && !errors.Is(err, context.Canceled) {
 			var lines []string
@@ -79,9 +79,9 @@ func (c *window) addFiles(paths []string) {
 				lines = append(lines, fmt.Sprintf("%s：%v", issue.Path, issue.Err))
 			}
 			if len(issues) > 10 {
-				lines = append(lines, fmt.Sprintf("另有 %d 个来源无法添加。", len(issues)-10))
+				lines = append(lines, fmt.Sprintf(tr("moreSources"), len(issues)-10))
 			}
-			c.message("部分来源无法添加", strings.Join(lines, "\n"))
+			c.message(tr("sourcesError"), strings.Join(lines, "\n"))
 		}
 	})
 	c.refreshSelection()
@@ -100,15 +100,15 @@ func (c *window) rowText(index, column int) string {
 		return filepath.Base(it.request.Input)
 	case 1:
 		if it.source.Directory {
-			return "目录 · 流式"
+			return tr("streamFolder")
 		}
 		from, to, _ := convert.Direction(it.request.Input)
 		return strings.ToUpper(from) + " → " + strings.ToUpper(to)
 	case 2:
-		return string(it.state)
+		return stateText(it.state)
 	default:
 		if it.source.Directory {
-			return fmt.Sprintf("成功 %d · 有提示 %d · 失败 %d", it.summary.Succeeded, it.summary.Warned, it.summary.Failed)
+			return fmt.Sprintf(tr("counts"), it.summary.Succeeded, it.summary.Warned, it.summary.Failed)
 		}
 		return it.result.Output
 	}

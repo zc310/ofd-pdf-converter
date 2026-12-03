@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"testing"
 
 	"github.com/zc310/ofd-pdf-converter/internal/scan"
+	"github.com/zc310/ofd/pkg/converter"
 )
 
 func TestStreamContinuesAndBoundsDetails(t *testing.T) {
@@ -28,6 +30,34 @@ func TestStreamContinuesAndBoundsDetails(t *testing.T) {
 	if err != nil || calls != 300 || summary.Succeeded != 1 || summary.Failed != 299 ||
 		summary.DetailCount != 299 || len(summary.Details) != 100 {
 		t.Fatalf("流式汇总错误：%+v，调用 %d，%v", summary, calls, err)
+	}
+}
+
+// 目录流式转换使用英文输出目录，重复检索时两种语言的结果都不会再被转换。
+func TestEnglishDefaultOutputDirectory(t *testing.T) {
+	root := t.TempDir()
+	for _, name := range []string{"nested", scan.DefaultOutputDir} {
+		if err := os.Mkdir(filepath.Join(root, name), 0755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeFile(t, filepath.Join(root, "nested", "input.pdf"), "输入")
+	writeFile(t, filepath.Join(root, scan.DefaultOutputDir, "old.ofd"), "旧输出")
+	run := func(ctx context.Context, req Request) (Result, error) {
+		return convert(ctx, req, func(_ context.Context, _ Request, w io.Writer, _ func(converter.PDFImportDiagnostic)) error {
+			_, err := w.Write([]byte("输出"))
+			return err
+		})
+	}
+	for range 2 {
+		summary, err := runStream(t.Context(), scan.Source{Path: root, Directory: true},
+			Request{DefaultOutputDir: scan.EnglishOutputDir}, nil, run)
+		if err != nil || summary.Succeeded != 1 || summary.Failed != 0 {
+			t.Fatalf("目录转换或结果排除失败：%+v，%v", summary, err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(root, "nested", scan.EnglishOutputDir, "input.ofd")); err != nil {
+		t.Fatalf("缺少英文默认输出：%v", err)
 	}
 }
 

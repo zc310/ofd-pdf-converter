@@ -33,28 +33,28 @@ func (c *window) view(ctx *mui.Context) {
 	idle := c.job == nil
 	mui.Column(ctx).Fill().Padding(16).Gap(10).Children(func() {
 		mui.Row(ctx).Gap(8).Children(func() {
-			mui.Text(ctx, "OFD / PDF 转换器").FontSize(22).Bold().Grow(1)
-			button(ctx, "关于", infoIcon, c.closing, c.showAbout)
+			mui.Text(ctx, tr("title")).FontSize(22).Bold().Grow(1)
+			button(ctx, tr("about"), infoIcon, c.closing, c.showAbout)
 		})
-		mui.Text(ctx, "添加文件或目录；目录只登记路径，开始后边检索子目录边转换，不展开文件列表。")
+		mui.Text(ctx, tr("intro"))
 		mui.Row(ctx).Gap(8).Children(func() {
-			button(ctx, "添加文件", addIcon, !idle, c.chooseFiles)
-			button(ctx, "添加目录", folderIcon, !idle, c.chooseDirectory)
-			button(ctx, "移除选中", removeIcon, !idle || len(c.selected) == 0, c.removeSelected)
-			button(ctx, "清空", clearIcon, !idle || len(c.items) == 0, c.clearItems)
+			button(ctx, tr("addFiles"), addIcon, !idle, c.chooseFiles)
+			button(ctx, tr("addFolder"), folderIcon, !idle, c.chooseDirectory)
+			button(ctx, tr("remove"), removeIcon, !idle || len(c.selected) == 0, c.removeSelected)
+			button(ctx, tr("clear"), clearIcon, !idle || len(c.items) == 0, c.clearItems)
 		})
 		c.list.Selected = &c.focused
 		before := c.focused
 		columns := []mui.TableColumn{
-			{Title: "来源 / 勾选多项", Width: 260},
-			{Title: "转换方向", Width: 130}, {Title: "状态", Width: 140},
-			{Title: "结果 / 输出文件"},
+			{Title: tr("sources"), Width: 260},
+			{Title: tr("direction"), Width: 130}, {Title: tr("state"), Width: 140},
+			{Title: tr("result")},
 		}
 		mui.Table(ctx, &c.list, columns, len(c.items), func(row, col int) {
 			if col == 0 {
 				mui.Row(ctx).Gap(6).Children(func() {
 					checked := c.selected[row]
-					mui.Checkbox(ctx, &checked, "").Label("勾选 " + c.rowText(row, 0)).OnChange(func() {
+					mui.Checkbox(ctx, &checked, "").Label(tr("check") + c.rowText(row, 0)).OnChange(func() {
 						if checked {
 							c.selected[row] = true
 						} else {
@@ -68,28 +68,28 @@ func (c *window) view(ctx *mui.Context) {
 			} else {
 				mui.Text(ctx, c.rowText(row, col)).SingleLine()
 			}
-		}).Grow(1).MinHeight(100).Label("转换来源")
+		}).Grow(1).MinHeight(100).Label(tr("sourceLabel"))
 		if before != c.focused {
 			c.selectOnly(c.focused)
 		}
 		mui.Row(ctx).Gap(8).Children(func() {
-			mui.Text(ctx, "输出目录")
-			mui.TextInput(ctx, &c.directory).Label("输出目录").
-				Placeholder("留空：每个输入文件所在目录下的“转换结果”").Grow(1).Disabled(!idle)
-			button(ctx, "选择…", folderIcon, !idle, func() {
-				c.folderDialog("选择输出目录", func(path string) { c.directory = path })
+			mui.Text(ctx, tr("outputDir"))
+			mui.TextInput(ctx, &c.directory).Label(tr("outputDir")).
+				Placeholder(outputHint()).Grow(1).Disabled(!idle)
+			button(ctx, tr("choose"), folderIcon, !idle, func() {
+				c.folderDialog(tr("chooseOutput"), func(path string) { c.directory = path })
 			})
 		})
-		mui.Text(ctx, "已有文件保留，重名自动追加序号。转换不保证完全无损，原数字签名不会随格式转换保留。").
+		mui.Text(ctx, tr("warning")).
 			FontSize(12).TextColor(ctx.Theme().TextMuted)
-		mui.Checkbox(ctx, &c.advanced, "高级设置")
+		mui.Checkbox(ctx, &c.advanced, tr("advanced"))
 		if c.advanced {
 			mui.Column(ctx).Gap(6).Children(func() {
-				mui.Checkbox(ctx, &c.lossy, "OFD → PDF：有损压缩图片（可能降低画质）").Disabled(!idle)
-				mui.Text(ctx, "单独添加的 PDF 可选中后设置打开密码；目录内的加密 PDF 会报告失败。密码仅保存在运行内存中。").FontSize(12)
+				mui.Checkbox(ctx, &c.lossy, tr("lossy")).Disabled(!idle)
+				mui.Text(ctx, tr("passwordHint")).FontSize(12)
 				mui.Row(ctx).Gap(8).Children(func() {
-					mui.Text(ctx, "PDF 密码")
-					mui.TextInput(ctx.Key(c.selectedPDF()), &c.password).Password().Label("PDF 打开密码").
+					mui.Text(ctx, tr("password"))
+					mui.TextInput(ctx.Key(c.selectedPDF()), &c.password).Password().Label(tr("openPassword")).
 						Grow(1).Disabled(!idle || c.selectedPDF() < 0).OnChange(func() {
 						if i := c.selectedPDF(); idle && i >= 0 {
 							c.items[i].request.Password = c.password
@@ -100,8 +100,8 @@ func (c *window) view(ctx *mui.Context) {
 			})
 		}
 		mui.Row(ctx).Gap(8).Children(func() {
-			mui.Text(ctx, "选中文件的路径、错误与转换提示").Grow(1)
-			button(ctx, "打开输出目录", folderIcon, !c.canOpen, c.openOutput)
+			mui.Text(ctx, tr("detailsHint")).Grow(1)
+			button(ctx, tr("openOutput"), folderIcon, !c.canOpen, c.openOutput)
 		})
 		mui.Scroll(ctx).Height(100).Children(func() {
 			mui.Text(ctx, c.details).Selectable()
@@ -111,11 +111,11 @@ func (c *window) view(ctx *mui.Context) {
 				mui.Spinner(ctx)
 			}
 			mui.Text(ctx, c.status).Grow(1).MaxLines(2)
-			mui.PrimaryButton(ctx, "").Label("开始转换").Disabled(!idle || c.pending == 0).
-				Children(func() { buttonContent(ctx, "开始转换", startIcon) }).OnClick(c.startBatch)
-			label := "取消"
+			mui.PrimaryButton(ctx, "").Label(tr("start")).Disabled(!idle || c.pending == 0).
+				Children(func() { buttonContent(ctx, tr("start"), startIcon) }).OnClick(c.startBatch)
+			label := tr("cancel")
 			if c.scanning {
-				label = "取消添加"
+				label = tr("cancelAdding")
 			}
 			button(ctx, label, cancelIcon, idle || c.canceling, c.cancelBatch)
 		})
@@ -123,7 +123,7 @@ func (c *window) view(ctx *mui.Context) {
 	mui.Modal(ctx, &c.messageOpen, func() {
 		mui.Text(ctx, c.messageTitle).Bold()
 		mui.Scroll(ctx).Height(220).Children(func() { mui.Text(ctx, c.messageText).Selectable() })
-		mui.Button(ctx, "关闭").OnClick(func() { c.messageOpen = false })
+		mui.Button(ctx, tr("close")).OnClick(func() { c.messageOpen = false })
 	}).Width(600)
 }
 

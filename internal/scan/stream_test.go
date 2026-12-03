@@ -46,6 +46,8 @@ func TestWalkPreservesStructureAndSkipsOutputs(t *testing.T) {
 	file(t, root, "notes.txt")
 	file(t, root, "转换结果/old.pdf")
 	file(t, root, "nested/转换结果/old.ofd")
+	file(t, root, "Conversion Results/old.pdf")
+	file(t, root, "nested/Conversion Results/old.ofd")
 	output := filepath.Join(root, "exports")
 	file(t, output, "old.ofd")
 	got := map[string]string{}

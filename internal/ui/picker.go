@@ -26,7 +26,7 @@ func (nativeChooser) folder(ctx context.Context, opts ...zenity.Option) (string,
 }
 
 func (c *window) chooseFiles() {
-	c.selectPaths("添加 OFD / PDF 文件", false, func(paths []string) { c.addFiles(paths) })
+	c.selectPaths(tr("chooseFiles"), false, func(paths []string) { c.addFiles(paths) })
 }
 
 func (c *window) folderDialog(title string, chosen func(string)) {
@@ -51,11 +51,11 @@ func (c *window) selectPaths(title string, directory bool, chosen func([]string)
 	}
 	if !directory {
 		opts = append(opts, zenity.FileFilter{
-			Name: "OFD / PDF 文件", Patterns: []string{"*.ofd", "*.pdf"}, CaseFold: true,
+			Name: tr("filter"), Patterns: []string{"*.ofd", "*.pdf"}, CaseFold: true,
 		})
 	}
 	c.scanning, c.canceling = true, false
-	c.started, c.activity = time.Now(), "等待选择文件或目录…"
+	c.started, c.activity = time.Now(), tr("waitingPicker")
 	var paths []string
 	c.runTask(func(ctx context.Context) error {
 		if directory {
@@ -77,12 +77,12 @@ func (c *window) selectPaths(title string, directory bool, chosen func([]string)
 		c.refreshSelection()
 		switch {
 		case errors.Is(err, zenity.ErrCanceled), errors.Is(err, context.Canceled):
-			c.status = "已取消选择。"
+			c.status = tr("pickerCanceled")
 		case err != nil:
-			c.status = "无法打开文件选择对话框。"
-			c.message("无法选择文件或目录", err.Error())
+			c.status = tr("pickerError")
+			c.message(tr("selectError"), err.Error())
 		default:
-			c.status = "请选择来源，然后开始转换。"
+			c.status = tr("selectSource")
 			chosen(paths)
 		}
 	})

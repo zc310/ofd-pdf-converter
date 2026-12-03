@@ -14,6 +14,12 @@ type Source struct {
 	Directory bool
 }
 
+// 默认结果目录在各语言模式下都跳过，防止切换语言后重复转换。
+const (
+	DefaultOutputDir = "转换结果"
+	EnglishOutputDir = "Conversion Results"
+)
+
 // Resolve 只检查直接选择的路径，不枚举目录内容。
 func Resolve(ctx context.Context, paths []string) ([]Source, []Issue, error) {
 	var sources []Source
@@ -114,7 +120,9 @@ func Walk(ctx context.Context, root, output string, visit func(File) error, issu
 					continue
 				}
 				if entry.IsDir() {
-					if entry.Name() == "转换结果" || output != "" && pathKey(path) == pathKey(output) {
+					if pathKey(entry.Name()) == pathKey(DefaultOutputDir) ||
+						pathKey(entry.Name()) == pathKey(EnglishOutputDir) ||
+						output != "" && pathKey(path) == pathKey(output) {
 						continue
 					}
 					if err := walk(path); err != nil {

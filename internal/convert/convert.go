@@ -10,19 +10,22 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/zc310/ofd-pdf-converter/internal/scan"
 	"github.com/zc310/ofd/pkg/converter"
 	_ "github.com/zc310/ofd/pkg/converter/import/pdf"
 )
 
-// Request 描述一份文件的转换。OutputDir 为空时使用输入目录下的“转换结果”。
+// Request 描述一份文件的转换。OutputDir 为空时使用输入目录下的默认结果目录。
 // RelativeDir 为指定 OutputDir 时保留的相对子目录，必须是本地相对路径。
 // Password 仅用于打开 PDF，不写入配置或日志。
 type Request struct {
-	Input       string
-	OutputDir   string
-	RelativeDir string
-	Password    string
-	LossyImages bool
+	Input     string
+	OutputDir string
+	// DefaultOutputDir 可选择 scan.DefaultOutputDir 或 scan.EnglishOutputDir；空值使用前者。
+	DefaultOutputDir string
+	RelativeDir      string
+	Password         string
+	LossyImages      bool
 }
 
 // Result 包含已保存的路径及引擎报告的诊断。尚未保存时 Output 为空；
@@ -87,7 +90,11 @@ func convert(ctx context.Context, req Request, encode encoder) (result Result, e
 	req.Input = input
 	dir := req.OutputDir
 	if dir == "" {
-		dir = filepath.Join(filepath.Dir(input), "转换结果")
+		name, err := defaultOutputDir(req.DefaultOutputDir)
+		if err != nil {
+			return result, err
+		}
+		dir = filepath.Join(filepath.Dir(input), name)
 	} else if req.RelativeDir != "" {
 		if !filepath.IsLocal(req.RelativeDir) {
 			return result, errors.New("输出子目录必须位于指定的输出目录中")
@@ -140,6 +147,17 @@ func convert(ctx context.Context, req Request, encode encoder) (result Result, e
 	}
 	result.Output = output
 	return result, nil
+}
+
+func defaultOutputDir(name string) (string, error) {
+	switch name {
+	case "", scan.DefaultOutputDir:
+		return scan.DefaultOutputDir, nil
+	case scan.EnglishOutputDir:
+		return name, nil
+	default:
+		return "", errors.New("无效的默认输出目录名称")
+	}
 }
 
 func publish(ctx context.Context, source, dir, base, ext string) (string, error) {

@@ -55,11 +55,12 @@ type window struct {
 
 // Run 启动 MyGo 原生界面，不创建 WebView。
 func Run() error {
-	mygo.App.SetName("OFD / PDF 转换器")
+	mygo.App.SetLanguages("zh-Hans", "zh-Hant", "en")
 	mygo.App.WhenReady(func() {
+		mygo.App.SetName(tr("title"))
 		c := newWindow()
 		c.w = mygo.NewWindow(mygo.WindowOptions{
-			Title: "OFD / PDF 转换器", Width: 900, Height: 640,
+			Title: tr("title"), Width: 900, Height: 640,
 			MinWidth: 800, MinHeight: 600, Content: mui.View(c.view),
 		})
 		c.dispatch = func(fn func()) {
@@ -71,7 +72,7 @@ func Run() error {
 			})
 		}
 		if err := c.w.SetIcon(assets.IconPNG); err != nil {
-			c.message("无法设置窗口图标", err.Error())
+			c.message(tr("iconError"), err.Error())
 		}
 		c.w.OnClose(func(e *mygo.CloseEvent) {
 			if !c.closed {
@@ -97,7 +98,7 @@ func Run() error {
 func newWindow() *window {
 	c := &window{
 		selected: make(map[int]bool), focused: -1, chooser: nativeChooser{},
-		status: "请添加文件或目录，也可直接拖入窗口。",
+		status: tr("initial"),
 	}
 	c.refreshSelection()
 	return c
@@ -121,7 +122,7 @@ func (c *window) requestClose() {
 	if c.job != nil {
 		c.closing = true
 		c.cancelBatch()
-		c.status = "正在停止任务并清理文件，完成后关闭窗口…"
+		c.status = tr("stopping")
 		return
 	}
 	c.close()
@@ -141,7 +142,7 @@ func (c *window) clearItems() {
 	}
 	c.items, c.pending = nil, 0
 	c.rebuildRows()
-	c.status = "请添加文件或目录，也可直接拖入窗口。"
+	c.status = tr("initial")
 	c.refreshSelection()
 }
 
@@ -162,7 +163,7 @@ func (c *window) removeSelected() {
 	clear(c.items[len(kept):])
 	c.items = kept
 	c.rebuildRows()
-	c.status = fmt.Sprintf("共 %d 个来源。", len(c.items))
+	c.status = fmt.Sprintf(tr("sourceCount"), len(c.items))
 	c.refreshSelection()
 }
 
@@ -185,7 +186,7 @@ func (c *window) selectedPDF() int {
 }
 
 func (c *window) refreshSelection() {
-	c.password, c.passwordFor = "", "请选择一份 PDF"
+	c.password, c.passwordFor = "", tr("selectPDF")
 	if i := c.selectedPDF(); i >= 0 {
 		c.password = c.items[i].request.Password
 		c.passwordFor = c.rowText(i, 0)
@@ -194,51 +195,51 @@ func (c *window) refreshSelection() {
 	details := ""
 	if i := c.focused; i >= 0 && i < len(c.items) {
 		it := c.items[i]
-		details = fmt.Sprintf("输入：%s\n状态：%s", it.request.Input, it.state)
+		details = fmt.Sprintf(tr("inputState"), it.request.Input, stateText(it.state))
 		if it.request.RelativeDir != "" {
-			details += "\n相对目录：" + it.request.RelativeDir
+			details += tr("relative") + it.request.RelativeDir
 		}
 		if it.source.Directory {
-			details += fmt.Sprintf("\n目录流式处理：成功 %d · 有提示 %d · 失败 %d",
+			details += fmt.Sprintf(tr("streamDetails"),
 				it.summary.Succeeded, it.summary.Warned, it.summary.Failed)
 			if it.summary.Input != "" {
-				details += "\n最近文件：" + it.summary.Input
+				details += tr("recent") + it.summary.Input
 			}
 			if it.summary.OutputDir != "" {
-				details += "\n输出位置：" + it.summary.OutputDir
+				details += tr("outputLocation") + it.summary.OutputDir
 			}
 			c.canOpen = it.summary.Succeeded+it.summary.Warned > 0
 		}
 		if it.result.Output != "" {
-			details += "\n输出：" + it.result.Output
+			details += tr("output") + it.result.Output
 			c.canOpen = true
 		}
 		if it.err != nil {
 			if it.state == convert.Canceled {
-				details += "\n已取消；已经完成的结果保留。"
+				details += tr("canceledKeep")
 				if it.err != context.Canceled && it.err != context.DeadlineExceeded {
-					details += "\n详情：" + it.err.Error()
+					details += tr("detail") + it.err.Error()
 				}
 			} else {
-				details += "\n错误：" + it.err.Error()
+				details += tr("error") + it.err.Error()
 			}
 		}
 		for _, d := range it.result.Diagnostics {
 			location := ""
 			if d.Page > 0 {
-				location = fmt.Sprintf("第 %d 页 ", d.Page)
+				location = fmt.Sprintf(tr("page"), d.Page)
 			}
-			details += fmt.Sprintf("\n提示：%s[%s] %s", location, d.Code, d.Message)
+			details += fmt.Sprintf(tr("diagnostic"), location, d.Code, d.Message)
 		}
 		if extra := it.result.DiagnosticCount - len(it.result.Diagnostics); extra > 0 {
-			details += fmt.Sprintf("\n另有 %d 条提示未展开。", extra)
+			details += fmt.Sprintf(tr("moreWarnings"), extra)
 		}
 		if it.source.Directory {
 			for _, detail := range it.summary.Details {
 				details += "\n" + detail
 			}
 			if extra := it.summary.DetailCount - len(it.summary.Details); extra > 0 {
-				details += fmt.Sprintf("\n另有 %d 条详情未展开。", extra)
+				details += fmt.Sprintf(tr("moreDetails"), extra)
 			}
 		}
 	}
@@ -265,15 +266,15 @@ func (c *window) updateStatus() {
 	activity := c.activity
 	if c.scanning {
 		if c.canceling {
-			activity = "正在停止检索…"
+			activity = tr("stoppingScan")
 		}
 		c.status = fmt.Sprintf("%s · %s", elapsed(c.started), activity)
 		return
 	}
 	if c.canceling {
-		activity = "正在取消并清理文件…"
+		activity = tr("cancelCleaning")
 	}
-	c.status = fmt.Sprintf("成功 %d · 有提示 %d · 失败 %d · %s · %s",
+	c.status = fmt.Sprintf(tr("progress"),
 		c.stream.Succeeded, c.stream.Warned, c.stream.Failed, elapsed(c.started), activity)
 }
 
@@ -285,7 +286,7 @@ func (c *window) openOutput() {
 	if c.canOpen {
 		dir := outputDirectory(c.items[c.focused])
 		if err := mygo.Shell.OpenPath(dir); err != nil {
-			c.message("无法打开目录", fmt.Sprintf("%s\n%v", dir, err))
+			c.message(tr("openError"), fmt.Sprintf("%s\n%v", dir, err))
 		}
 	}
 }

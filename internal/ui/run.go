@@ -34,10 +34,11 @@ func (c *window) startBatch() {
 		it.state, it.err, it.result, it.summary = convert.Waiting, nil, convert.Result{}, convert.StreamSummary{}
 		req := it.request
 		req.OutputDir, req.LossyImages = strings.TrimSpace(c.directory), c.lossy
+		req.DefaultOutputDir = defaultOutputDir()
 		works = append(works, work{i, it.source, req})
 	}
 	c.started, c.stream = time.Now(), base
-	c.activity, c.canceling = "正在检索并转换…", false
+	c.activity, c.canceling = tr("converting"), false
 	// 只保存最新进度快照，避免小文件处理很快时向 UI 队列堆积事件。
 	var mu sync.Mutex
 	var latest convert.StreamProgress
@@ -113,11 +114,11 @@ func (c *window) startBatch() {
 				}
 			}
 		}
-		ending := "完成"
+		ending := tr("completed")
 		if errors.Is(err, context.Canceled) {
-			ending = "已取消"
+			ending = tr("canceled")
 		}
-		c.status = fmt.Sprintf("成功 %d · 有提示 %d · 失败 %d · %s（用时 %s）",
+		c.status = fmt.Sprintf(tr("finished"),
 			c.stream.Succeeded, c.stream.Warned, c.stream.Failed, ending, elapsed(c.started))
 		c.refreshSelection()
 		if c.closing {

@@ -64,7 +64,11 @@ func runStream(ctx context.Context, source scan.Source, req Request, progress fu
 		if source.Directory {
 			summary.OutputDir = source.Path
 		} else {
-			summary.OutputDir = filepath.Join(filepath.Dir(source.Path), "转换结果")
+			name, nameErr := defaultOutputDir(req.DefaultOutputDir)
+			if nameErr != nil {
+				return summary, nameErr
+			}
+			summary.OutputDir = filepath.Join(filepath.Dir(source.Path), name)
 		}
 	}
 	addDetail := func(text string) {

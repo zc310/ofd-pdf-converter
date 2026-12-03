@@ -2,9 +2,13 @@
 
 <img src="assets/icon.svg" alt="双文档和双向箭头组成的应用图标" width="96">
 
-使用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生 UI 构建的中文桌面工具，
+使用 Go 和 [MyGo](https://github.com/egoist/mygo) 原生 UI 构建的桌面工具，
 通过 [zc310/ofd](https://github.com/zc310/ofd) 的公开接口实现 OFD 与 PDF 双向转换。
 文件在本机处理，无需上传，也无需安装 Office、Chrome 或 WebView。
+
+界面支持简体中文、繁体中文和英文，启动时根据系统首选语言选择；没有匹配语言时使用简体中文。
+系统或转换引擎返回的错误和诊断可能使用其他语言。默认输出目录在中文界面为“转换结果”，
+在英文界面为 `Conversion Results`；目录扫描会跳过这两种默认结果目录。
 
 <a href="https://github.com/zc310/ofd-pdf-converter/releases/download/v0.0.3/Screenshot.From.2026-11-30.17-57-59.png">
   <img src="https://github.com/zc310/ofd-pdf-converter/releases/download/v0.0.3/Screenshot.From.2026-11-30.17-57-59.png" alt="OFD / PDF 转换器界面截图，点击查看原图" width="480">
